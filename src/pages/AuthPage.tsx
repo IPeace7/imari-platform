@@ -12,20 +12,30 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { ImariLogo } from '../components/ImariLogo';
+import { ApiError, authApi, AuthSession, googleAuthUrl, MessageDto } from '../lib/api';
 import { AppRoute } from '../types';
 
 interface AuthPageProps {
   mode: 'login' | 'signup';
   onSwitchMode: (mode: 'login' | 'signup') => void;
-  onSuccessAuth: (name: string, email: string) => void;
+  onSuccessAuth: (session: AuthSession) => void;
   onNavigate: (route: AppRoute) => void;
+  initialError?: string;
 }
+
+const GOOGLE_ERRORS: Record<string, string> = {
+  google_denied: 'Google sign-in was cancelled.',
+  google_failed: 'Google sign-in failed. Please try again or use email.',
+  google_email_unverified: 'Your Google account email is not verified.',
+  google_unavailable: 'Google sign-in is not available right now.',
+};
 
 export const AuthPage: React.FC<AuthPageProps> = ({
   mode,
   onSwitchMode,
   onSuccessAuth,
   onNavigate,
+  initialError,
 }) => {
   const isLogin = mode === 'login';
 
@@ -37,10 +47,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [agreeTerms, setAgreeTerms] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() =>
+    initialError ? (GOOGLE_ERRORS[initialError] ?? 'Sign-in failed. Please try again.') : ''
+  );
   const [forgotMsg, setForgotMsg] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [info, setInfo] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setForgotMsg('');
@@ -53,8 +67,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       setError('Please enter a valid email address.');
       return;
     }
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.');
       return;
     }
     if (!isLogin && password !== confirmPassword) {
@@ -66,18 +80,43 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       return;
     }
 
-    const displayName =
-      fullName.trim() ||
-      email
-        .split('@')[0]
-        .replace(/[._-]/g, ' ')
-        .replace(/\b\w/g, (c) => c.toUpperCase());
-
-    onSuccessAuth(displayName, email.trim());
+    setSubmitting(true);
+    try {
+      if (isLogin) {
+        onSuccessAuth(await authApi.login({
+          email: email.trim(),
+          password,
+          rememberMe,
+        }));
+      } else {
+        const res = await authApi.register({
+          email: email.trim(),
+          password,
+          fullName: fullName.trim(),
+          acceptTerms: agreeTerms,
+        });
+        if ('accessToken' in res) {
+          onSuccessAuth(res as AuthSession);
+        } else {
+          // REQUIRE_EMAIL_VERIFICATION=true: 202, no session yet
+          setInfo((res as MessageDto).message);
+        }
+      }
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const first = err.fieldErrors?.[0]?.messages[0];
+        setError(first ?? err.message);
+      } else {
+        setError('Could not reach the server. Please try again.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleGoogleDemo = () => {
-    onSuccessAuth('Amina Uwase', 'amina.uwase@imari.rw');
+  const handleGoogle = () => {
+    // Full-page navigation, not fetch: Google redirects back to the frontend.
+    window.location.assign(googleAuthUrl(rememberMe));
   };
 
   return (
@@ -381,11 +420,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 </label>
                 <button
                   type="button"
-                  onClick={() =>
-                    setForgotMsg(
-                      'Password reset instructions sent to your email if an account exists.'
-                    )
-                  }
+                  onClick={() => onNavigate('forgot-password')}
                   className="font-semibold text-[#15803D] hover:underline cursor-pointer"
                 >
                   Forgot password?
@@ -417,12 +452,18 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 {forgotMsg}
               </div>
             )}
+            {info && (
+              <div className="rounded-lg bg-sky-50 border border-sky-200 px-3.5 py-2 text-xs font-medium text-sky-800">
+                {info}
+              </div>
+            )}
 
             <button
               type="submit"
-              className="w-full h-11.5 rounded-full bg-[#15803D] hover:bg-[#116831] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              disabled={submitting}
+              className="w-full h-11.5 rounded-full bg-[#15803D] hover:bg-[#116831] disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              <span>{isLogin ? 'Log In' : 'Create Account'}</span>
+              <span>{submitting ? 'Please wait…' : isLogin ? 'Log In' : 'Create Account'}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
@@ -435,7 +476,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
           <button
             type="button"
-            onClick={handleGoogleDemo}
+            onClick={handleGoogle}
             className="w-full h-11.5 rounded-full border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
