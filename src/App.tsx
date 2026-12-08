@@ -9,13 +9,24 @@ import { ConveyorPage } from './pages/ConveyorPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { LandingPage } from './pages/LandingPage';
 import { MonitorPage } from './pages/MonitorPage';
+import { RecoveryPage } from './pages/RecoveryPage';
 import { ReportsPage } from './pages/ReportsPage';
+import {
+  authApi,
+  AuthSession,
+  MeDto,
+  refreshSession,
+  setUnauthorizedHandler,
+} from './lib/api';
 import { AlertRecord, AppRoute, UserProfile } from './types';
 
 const VALID_ROUTES: AppRoute[] = [
   'landing',
   'login',
   'signup',
+  'forgot-password',
+  'reset-password',
+  'verify-email',
   'dashboard',
   'conveyor',
   'compost',
@@ -24,70 +35,119 @@ const VALID_ROUTES: AppRoute[] = [
   'alerts',
 ];
 
+const PUBLIC_ROUTES: AppRoute[] = [
+  'landing',
+  'login',
+  'signup',
+  'forgot-password',
+  'reset-password',
+  'verify-email',
+];
+
 const DEFAULT_USER: UserProfile = {
-  name: 'Amina Uwase',
-  email: 'amina.uwase@imari.rw',
-  role: 'Facility Operations Lead',
-  facility: 'Kigali Central Composting Hub',
+  name: '',
+  email: '',
+  role: 'Operator',
+  facility: 'IMARI Facility',
   avatarUrl: ASSETS.userAvatar,
 };
 
-function readRouteFromHash(): AppRoute {
-  const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase() as AppRoute;
-  return VALID_ROUTES.includes(hash) ? hash : 'landing';
+interface HashState {
+  route: AppRoute;
+  params: URLSearchParams;
 }
 
+function readHash(): HashState {
+  const raw = window.location.hash.replace(/^#\/?/, '');
+  const [path, query] = raw.split('?');
+  const route = VALID_ROUTES.includes(path.toLowerCase() as AppRoute)
+    ? (path.toLowerCase() as AppRoute)
+    : 'landing';
+  return { route, params: new URLSearchParams(query ?? '') };
+}
+
+function toProfile(me: MeDto | AuthSession['user']): UserProfile {
+  return {
+    ...DEFAULT_USER,
+    name: me.fullName,
+    email: me.email,
+    role: me.role === 'admin' ? 'Administrator' : 'Operator',
+  };
+}
+
+type SessionState = 'checking' | 'out' | 'in';
+
 export default function App() {
-  const [route, setRoute] = useState<AppRoute>(() => readRouteFromHash());
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return localStorage.getItem('imari_demo_auth') === 'true';
-  });
-  const [user, setUser] = useState<UserProfile>(() => {
-    const saved = localStorage.getItem('imari_demo_user');
-    if (saved) {
-      try {
-        return { ...DEFAULT_USER, ...JSON.parse(saved) };
-      } catch {
-        return DEFAULT_USER;
-      }
-    }
-    return DEFAULT_USER;
-  });
+  const [hash, setHash] = useState<HashState>(() => readHash());
+  const [session, setSession] = useState<SessionState>('checking');
+  const [user, setUser] = useState<UserProfile>(DEFAULT_USER);
   const [alerts, setAlerts] = useState<AlertRecord[]>(INITIAL_ALERTS_TABLE);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
+  const { route, params } = hash;
+
   useEffect(() => {
-    const onHashChange = () => {
-      setRoute(readRouteFromHash());
-    };
+    const onHashChange = () => setHash(readHash());
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
+  // Restore the session once on load: the imari_rt cookie may still be valid,
+  // in which case /auth/refresh hands us a fresh access token.
+  useEffect(() => {
+    let cancelled = false;
+    setUnauthorizedHandler(() => {
+      if (!cancelled) {
+        setSession('out');
+        setUser(DEFAULT_USER);
+      }
+    });
+    (async () => {
+      const ok = await refreshSession();
+      if (!ok) {
+        if (!cancelled) setSession('out');
+        return;
+      }
+      try {
+        const me = await authApi.me();
+        if (!cancelled) {
+          setUser(toProfile(me));
+          setSession('in');
+        }
+      } catch {
+        if (!cancelled) setSession('out');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const navigate = (nextRoute: AppRoute) => {
-    setRoute(nextRoute);
+    setHash({ route: nextRoute, params: new URLSearchParams() });
     window.location.hash = nextRoute === 'landing' ? '' : `#/${nextRoute}`;
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleAuthSuccess = (name: string, email: string) => {
-    const nextUser = { ...user, name, email };
-    setUser(nextUser);
-    setIsAuthenticated(true);
-    localStorage.setItem('imari_demo_auth', 'true');
-    localStorage.setItem('imari_demo_user', JSON.stringify(nextUser));
+  const handleAuthSuccess = (auth: AuthSession) => {
+    setUser(toProfile(auth.user));
+    setSession('in');
     navigate('dashboard');
   };
 
-  const handleLogout = () => {
-    setIsAuthenticated(false);
-    localStorage.removeItem('imari_demo_auth');
+  const handleLogout = async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      // session is gone either way
+    }
+    setSession('out');
+    setUser(DEFAULT_USER);
     navigate('login');
   };
 
   const handleUpdateUser = (updated: UserProfile) => {
     setUser(updated);
-    localStorage.setItem('imari_demo_user', JSON.stringify(updated));
   };
 
   const handleToggleAlertStatus = (id: string) => {
@@ -98,16 +158,66 @@ export default function App() {
     );
   };
 
+  // Signed-in users landing on auth/public pages go to the dashboard.
+  useEffect(() => {
+    if (
+      session === 'in' &&
+      PUBLIC_ROUTES.includes(route)
+    ) {
+      navigate('dashboard');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, route]);
+
   const activeAlertCount = alerts.filter((a) => a.status === 'Active').length;
 
-  if (route === 'landing') {
-    return <LandingPage onNavigate={navigate} isAuthenticated={isAuthenticated} />;
+  const authenticated = session === 'in';
+  const isPublicRoute = PUBLIC_ROUTES.includes(route);
+
+  // Only protected routes wait for the session check — public pages render
+  // immediately and the background refresh redirects to dashboard if the
+  // cookie is still valid.
+  if (session === 'checking' && !isPublicRoute) {
+    return (
+      <div className="min-h-screen w-full bg-white flex items-center justify-center">
+        <div className="w-8 h-8 rounded-full border-2 border-[#15803D] border-t-transparent animate-spin" />
+      </div>
+    );
   }
 
-  if (route === 'login' || route === 'signup') {
+  if (!authenticated && PUBLIC_ROUTES.includes(route)) {
+    if (route === 'forgot-password' || route === 'reset-password' || route === 'verify-email') {
+      return (
+        <RecoveryPage
+          mode={route}
+          token={params.get('token') ?? undefined}
+          onNavigate={navigate}
+        />
+      );
+    }
+    if (route === 'landing') {
+      return <LandingPage onNavigate={navigate} isAuthenticated={false} />;
+    }
     return (
       <AuthPage
-        mode={route}
+        mode={route === 'signup' ? 'signup' : 'login'}
+        onSwitchMode={(m) => navigate(m)}
+        onSuccessAuth={handleAuthSuccess}
+        onNavigate={navigate}
+        initialError={params.get('error') ?? undefined}
+      />
+    );
+  }
+
+  if (authenticated && PUBLIC_ROUTES.includes(route)) {
+    return null; // redirect effect above will navigate to dashboard
+  }
+
+  if (!authenticated) {
+    // Protected route while signed out → show login.
+    return (
+      <AuthPage
+        mode="login"
         onSwitchMode={(m) => navigate(m)}
         onSuccessAuth={handleAuthSuccess}
         onNavigate={navigate}
