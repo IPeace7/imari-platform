@@ -15,6 +15,7 @@ import {
   Lightbulb,
 } from 'lucide-react';
 import { BarLineComboChart } from '../components/Charts';
+import { ConveyorIcon } from '../components/ImariIcons';
 import {
   REPORT_BATCHES,
   REPORT_CATEGORIES,
@@ -338,7 +339,12 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onNavigate }) => {
             <div className="divide-y divide-slate-100 text-xs">
               {activeCategory.metrics.map((m) => (
                 <div key={m.label} className="py-2.5 flex items-center justify-between">
-                  <span className="text-slate-600">{m.label}</span>
+                  <span className="inline-flex items-center gap-1.5 text-slate-600">
+                    {m.label.toLowerCase().includes('conveyor') && (
+                      <ConveyorIcon className="w-3.5 h-3.5 text-[#0E7A3A] shrink-0" />
+                    )}
+                    <span>{m.label}</span>
+                  </span>
                   <div className="flex items-center gap-2 tabular-nums">
                     <span className="font-bold text-slate-900">{m.value}</span>
                     <span className="text-[11px] font-semibold text-emerald-700">

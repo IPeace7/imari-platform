@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { DonutChart } from '../components/Charts';
+import { ConveyorIcon, SystemHealthIcon } from '../components/ImariIcons';
 import { INITIAL_RECENT_ACTIVITY_TABLE } from '../data/imariData';
 import { AlertRecord, AppRoute } from '../types';
 
@@ -245,7 +246,12 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                         </span>
                       </td>
                       <td className="py-3 px-3 font-semibold text-slate-800 whitespace-nowrap">
-                        {alert.component}
+                        <span className="inline-flex items-center gap-1.5">
+                          {alert.component === 'Conveyor' && (
+                            <ConveyorIcon className="w-3.5 h-3.5 text-[#0E7A3A] shrink-0" />
+                          )}
+                          <span>{alert.component}</span>
+                        </span>
                       </td>
                       <td className="py-3 px-3">
                         <div className="font-semibold text-slate-900">{alert.title}</div>
@@ -322,7 +328,14 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                         {row.time}
                       </td>
                       <td className="py-2.5 px-3 font-semibold text-slate-900">{row.event}</td>
-                      <td className="py-2.5 px-3 text-slate-600">{row.component}</td>
+                      <td className="py-2.5 px-3 text-slate-600">
+                        <span className="inline-flex items-center gap-1.5">
+                          {row.component === 'Conveyor' && (
+                            <ConveyorIcon className="w-3.5 h-3.5 text-[#0E7A3A] shrink-0" />
+                          )}
+                          <span>{row.component}</span>
+                        </span>
+                      </td>
                       <td className="py-2.5 px-3 text-slate-600 tabular-nums">{row.details}</td>
                       <td className="py-2.5 pl-3 text-right">
                         <span
@@ -372,6 +385,9 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                   <div key={c.label} className="flex items-center justify-between">
                     <span className="flex items-center gap-2 text-slate-600">
                       <span className={`w-2 h-2 rounded-full ${c.dot}`} />
+                      {c.label === 'Conveyor' && (
+                        <ConveyorIcon className="w-3.5 h-3.5 text-[#0E7A3A] shrink-0" />
+                      )}
                       {c.label}
                     </span>
                     <span className="font-bold text-slate-900 tabular-nums">{c.count}</span>
@@ -406,7 +422,10 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
 
           {/* System Health */}
           <section className="bg-white rounded-2xl border border-slate-200/80 p-5">
-            <h2 className="text-sm font-bold text-slate-900 mb-3">System Health</h2>
+            <div className="flex items-center gap-2.5 mb-3">
+              <SystemHealthIcon sizeClass="w-8 h-8" />
+              <h2 className="text-sm font-bold text-slate-900">System Health</h2>
+            </div>
             <div className="flex items-start gap-3">
               <span className="w-9 h-9 rounded-full bg-[#0E7A3A] text-white flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-5 h-5" />

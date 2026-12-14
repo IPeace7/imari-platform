@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AppShell } from './components/AppShell';
+import { CinematicIntro } from './components/CinematicIntro';
+import { ProfileModal } from './components/ProfileModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ASSETS, INITIAL_ALERTS_TABLE } from './data/imariData';
 import { AlertsPage } from './pages/AlertsPage';
@@ -10,9 +12,23 @@ import { DashboardPage } from './pages/DashboardPage';
 import { LandingPage } from './pages/LandingPage';
 import { MonitorPage } from './pages/MonitorPage';
 import { ReportsPage } from './pages/ReportsPage';
-import { AlertRecord, AppRoute, UserProfile } from './types';
+import {
+  clearSession,
+  getCompanyRegistration,
+  getValidSession,
+  hasCompletedIntro,
+  loginWithCredentials,
+  loginWithGoogleDemoAccount,
+  markIntroCompleted,
+  persistUpdatedUserProfile,
+  registerAccount,
+  resetIntroSession,
+  saveCompanyRegistration,
+} from './services/authService';
+import { AlertRecord, AppRoute, CompanyRegistration, UserProfile } from './types';
 
 const VALID_ROUTES: AppRoute[] = [
+  'intro',
   'landing',
   'login',
   'signup',
@@ -24,6 +40,24 @@ const VALID_ROUTES: AppRoute[] = [
   'alerts',
 ];
 
+const PROTECTED_ROUTES: AppRoute[] = [
+  'dashboard',
+  'conveyor',
+  'compost',
+  'monitor',
+  'reports',
+  'alerts',
+];
+
+const ROUTE_LABELS: Partial<Record<AppRoute, string>> = {
+  dashboard: 'Dashboard',
+  conveyor: 'Conveyor Sorting',
+  compost: 'Composting System',
+  monitor: 'Live Monitor',
+  reports: 'System Reports',
+  alerts: 'System Alerts',
+};
+
 const DEFAULT_USER: UserProfile = {
   name: 'Amina Uwase',
   email: 'amina.uwase@imari.rw',
@@ -32,62 +66,208 @@ const DEFAULT_USER: UserProfile = {
   avatarUrl: ASSETS.userAvatar,
 };
 
-function readRouteFromHash(): AppRoute {
+function readRawHashRoute(): AppRoute | null {
   const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase() as AppRoute;
+  if (!hash) return null;
   return VALID_ROUTES.includes(hash) ? hash : 'landing';
 }
 
-export default function App() {
-  const [route, setRoute] = useState<AppRoute>(() => readRouteFromHash());
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return localStorage.getItem('imari_demo_auth') === 'true';
-  });
-  const [user, setUser] = useState<UserProfile>(() => {
+function loadSavedUser(sessionEmail?: string): UserProfile {
+  try {
     const saved = localStorage.getItem('imari_demo_user');
     if (saved) {
-      try {
-        return { ...DEFAULT_USER, ...JSON.parse(saved) };
-      } catch {
-        return DEFAULT_USER;
+      const parsed = JSON.parse(saved) as Partial<UserProfile>;
+      if (!sessionEmail || parsed.email?.toLowerCase() === sessionEmail.toLowerCase()) {
+        return { ...DEFAULT_USER, ...parsed };
       }
     }
-    return DEFAULT_USER;
+  } catch {
+    // Fallback below
+  }
+  return sessionEmail ? { ...DEFAULT_USER, email: sessionEmail } : DEFAULT_USER;
+}
+
+export default function App() {
+  const initialSession = getValidSession();
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => Boolean(initialSession));
+  const [companyRegistration, setCompanyRegistration] = useState<CompanyRegistration | null>(() =>
+    getCompanyRegistration()
+  );
+
+  const [pendingProtectedRoute, setPendingProtectedRoute] = useState<AppRoute | null>(() => {
+    if (initialSession) return null;
+    const raw = readRawHashRoute();
+    return raw && PROTECTED_ROUTES.includes(raw) ? raw : null;
   });
+
+  const [authRedirectNotice, setAuthRedirectNotice] = useState<string | null>(() => {
+    if (initialSession) return null;
+    const raw = readRawHashRoute();
+    if (raw && PROTECTED_ROUTES.includes(raw)) {
+      return `Please sign in to access ${ROUTE_LABELS[raw] || 'that page'}.`;
+    }
+    return null;
+  });
+
+  const [route, setRoute] = useState<AppRoute>(() => {
+    const raw = readRawHashRoute();
+
+    if (initialSession) {
+      if (!raw || raw === 'intro') return 'dashboard';
+      return raw;
+    }
+
+    if (raw && PROTECTED_ROUTES.includes(raw)) {
+      return 'login';
+    }
+
+    if (raw === 'login' || raw === 'signup' || raw === 'landing' || raw === 'intro') {
+      return raw;
+    }
+
+    return hasCompletedIntro() ? 'landing' : 'intro';
+  });
+
+  const [user, setUser] = useState<UserProfile>(() => loadSavedUser(initialSession?.email));
   const [alerts, setAlerts] = useState<AlertRecord[]>(INITIAL_ALERTS_TABLE);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileEditMode, setProfileEditMode] = useState(false);
 
+  // Keep URL hash synchronized when initial route guard redirected a protected URL
+  useEffect(() => {
+    if (!isAuthenticated && PROTECTED_ROUTES.includes(readRawHashRoute() ?? 'landing')) {
+      window.location.hash = '#/login';
+    }
+  }, [isAuthenticated]);
+
+  // Guard every manual URL hash change (#/dashboard, etc.)
   useEffect(() => {
     const onHashChange = () => {
-      setRoute(readRouteFromHash());
+      const requested = readRawHashRoute() ?? (hasCompletedIntro() ? 'landing' : 'intro');
+
+      if (!isAuthenticated && PROTECTED_ROUTES.includes(requested)) {
+        setPendingProtectedRoute(requested);
+        setAuthRedirectNotice(`Authentication required to view ${ROUTE_LABELS[requested] || 'this workspace'}.`);
+        setRoute('login');
+        window.location.hash = '#/login';
+        return;
+      }
+
+      if (isAuthenticated && (requested === 'login' || requested === 'signup' || requested === 'intro')) {
+        setRoute('dashboard');
+        window.location.hash = '#/dashboard';
+        return;
+      }
+
+      setRoute(requested);
     };
+
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
+  }, [isAuthenticated]);
 
   const navigate = (nextRoute: AppRoute) => {
+    if (!isAuthenticated && PROTECTED_ROUTES.includes(nextRoute)) {
+      setPendingProtectedRoute(nextRoute);
+      setAuthRedirectNotice(`Please log in to access ${ROUTE_LABELS[nextRoute] || 'that page'}.`);
+      setRoute('login');
+      window.location.hash = '#/login';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (nextRoute !== 'login' && nextRoute !== 'signup') {
+      setAuthRedirectNotice(null);
+    }
+
     setRoute(nextRoute);
-    window.location.hash = nextRoute === 'landing' ? '' : `#/${nextRoute}`;
+    if (nextRoute === 'intro') {
+      window.location.hash = '#/intro';
+    } else if (nextRoute === 'landing') {
+      window.location.hash = '#/landing';
+    } else {
+      window.location.hash = `#/${nextRoute}`;
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleAuthSuccess = (name: string, email: string) => {
-    const nextUser = { ...user, name, email };
-    setUser(nextUser);
+  const handleIntroComplete = (registration: CompanyRegistration) => {
+    saveCompanyRegistration(registration);
+    setCompanyRegistration(registration);
+    navigate('landing');
+  };
+
+  const handleSkipIntroToLogin = () => {
+    markIntroCompleted();
+    navigate('login');
+  };
+
+  const handleOpenIntroEditor = () => {
+    resetIntroSession();
+    navigate('intro');
+  };
+
+  const finishAuthNavigation = (authenticatedUser: UserProfile) => {
+    setUser(authenticatedUser);
     setIsAuthenticated(true);
-    localStorage.setItem('imari_demo_auth', 'true');
-    localStorage.setItem('imari_demo_user', JSON.stringify(nextUser));
-    navigate('dashboard');
+    setAuthRedirectNotice(null);
+    const destination =
+      pendingProtectedRoute && PROTECTED_ROUTES.includes(pendingProtectedRoute)
+        ? pendingProtectedRoute
+        : 'dashboard';
+    setPendingProtectedRoute(null);
+    setRoute(destination);
+    window.location.hash = `#/${destination}`;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleLogin = async (params: {
+    email: string;
+    password: string;
+    rememberMe: boolean;
+  }) => {
+    const result = await loginWithCredentials(params);
+    if (result.ok && result.user) {
+      markIntroCompleted();
+      finishAuthNavigation(result.user);
+    }
+    return result;
+  };
+
+  const handleSignUp = async (params: { name: string; email: string; password: string }) => {
+    const result = await registerAccount(params);
+    if (result.ok && result.user) {
+      markIntroCompleted();
+      finishAuthNavigation(result.user);
+    }
+    return result;
+  };
+
+  const handleGoogleAuth = async () => {
+    const result = await loginWithGoogleDemoAccount();
+    if (result.ok && result.user) {
+      markIntroCompleted();
+      finishAuthNavigation(result.user);
+    }
+    return result;
   };
 
   const handleLogout = () => {
+    clearSession();
     setIsAuthenticated(false);
-    localStorage.removeItem('imari_demo_auth');
-    navigate('login');
+    setPendingProtectedRoute(null);
+    setAuthRedirectNotice(null);
+    setSettingsOpen(false);
+    setProfileOpen(false);
+    setRoute('login');
+    window.location.hash = '#/login';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleUpdateUser = (updated: UserProfile) => {
     setUser(updated);
-    localStorage.setItem('imari_demo_user', JSON.stringify(updated));
+    persistUpdatedUserProfile(updated);
   };
 
   const handleToggleAlertStatus = (id: string) => {
@@ -100,17 +280,42 @@ export default function App() {
 
   const activeAlertCount = alerts.filter((a) => a.status === 'Active').length;
 
-  if (route === 'landing') {
-    return <LandingPage onNavigate={navigate} isAuthenticated={isAuthenticated} />;
+  // Stage 1-3 Cinematic Introduction & Company Identification
+  if (route === 'intro' && !isAuthenticated) {
+    return (
+      <CinematicIntro
+        initialRegistration={companyRegistration}
+        onComplete={handleIntroComplete}
+        onSkipToLogin={handleSkipIntroToLogin}
+      />
+    );
   }
 
-  if (route === 'login' || route === 'signup') {
+  // Public Landing Page
+  if (route === 'landing') {
+    return (
+      <LandingPage
+        onNavigate={navigate}
+        isAuthenticated={isAuthenticated}
+        companyRegistration={companyRegistration}
+        onOpenIntro={!isAuthenticated ? handleOpenIntroEditor : undefined}
+      />
+    );
+  }
+
+  // Login & Sign Up Pages (strictly block protected workspace unless authenticated)
+  if (route === 'login' || route === 'signup' || !isAuthenticated) {
+    const authMode = route === 'signup' ? 'signup' : 'login';
     return (
       <AuthPage
-        mode={route}
+        mode={authMode}
         onSwitchMode={(m) => navigate(m)}
-        onSuccessAuth={handleAuthSuccess}
+        onLogin={handleLogin}
+        onSignUp={handleSignUp}
+        onGoogleAuth={handleGoogleAuth}
         onNavigate={navigate}
+        authRedirectNotice={authRedirectNotice}
+        companyRegistration={companyRegistration}
       />
     );
   }
@@ -123,6 +328,10 @@ export default function App() {
         user={user}
         onLogout={handleLogout}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenProfile={(edit = false) => {
+          setProfileEditMode(edit);
+          setProfileOpen(true);
+        }}
         activeAlertCount={activeAlertCount}
       >
         {route === 'dashboard' && <DashboardPage onNavigate={navigate} />}
@@ -144,6 +353,18 @@ export default function App() {
         onClose={() => setSettingsOpen(false)}
         user={user}
         onUpdateUser={handleUpdateUser}
+        onOpenProfileEditor={() => {
+          setProfileEditMode(true);
+          setProfileOpen(true);
+        }}
+      />
+
+      <ProfileModal
+        isOpen={profileOpen}
+        onClose={() => setProfileOpen(false)}
+        user={user}
+        onUpdateUser={handleUpdateUser}
+        initialEditMode={profileEditMode}
       />
     </>
   );

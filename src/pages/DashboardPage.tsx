@@ -134,12 +134,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
         <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
             <div className="flex items-start gap-2.5">
-              <span className="w-8 h-8 rounded-lg bg-emerald-50 text-[#0E7A3A] flex items-center justify-center shrink-0 mt-0.5">
-                <Leaf className="w-4 h-4" />
-              </span>
+              <Leaf className="w-[22px] h-[22px] text-[#0F172A] fill-[#0F172A] shrink-0 mt-0.5" />
               <div>
-                <h2 className="text-sm font-bold text-slate-900">Compost Production</h2>
-                <p className="text-xs text-slate-500">Total compost generated</p>
+                <h2 className="text-[17px] font-bold text-[#0F172A] leading-snug">
+                  Compost Production
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">Total compost generated</p>
               </div>
             </div>
 

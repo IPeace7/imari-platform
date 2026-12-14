@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   Activity,
-  Gauge,
   Radio,
   Cpu,
   Recycle,
@@ -15,6 +14,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { DonutChart, SmoothAreaLineChart } from '../components/Charts';
+import { ConveyorIcon, SystemHealthIcon } from '../components/ImariIcons';
 import { MONITOR_TRENDS } from '../data/imariData';
 import { AppRoute } from '../types';
 
@@ -74,7 +74,7 @@ export const MonitorPage: React.FC<MonitorPageProps> = ({ onNavigate }) => {
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
             {[
               { label: 'System', value: 'Online', sub: 'All active', icon: Activity },
-              { label: 'Conveyor', value: 'Running', sub: '1.2 m/s', icon: Gauge },
+              { label: 'Conveyor', value: 'Running', sub: '1.2 m/s', icon: ConveyorIcon },
               { label: 'Compost Chamber', value: 'Active', sub: 'CB-024', icon: Recycle },
               { label: 'Active Alerts', value: '0', sub: 'All clear', icon: AlertTriangle, muted: true },
               { label: 'Sensors', value: 'All connected', sub: '12/12 online', icon: Wifi },
@@ -122,7 +122,7 @@ export const MonitorPage: React.FC<MonitorPageProps> = ({ onNavigate }) => {
             value: '1.2 m/s',
             badge: 'Normal',
             updated: 'Updated 10:42 AM',
-            icon: Gauge,
+            icon: ConveyorIcon,
           },
           {
             label: 'Entry Sensor',
@@ -390,7 +390,7 @@ export const MonitorPage: React.FC<MonitorPageProps> = ({ onNavigate }) => {
           <section className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Gauge className="w-4 h-4 text-[#0E7A3A]" />
+                <ConveyorIcon className="w-4 h-4 text-[#0E7A3A]" />
                 <h2 className="text-sm font-bold text-slate-900">Conveyor &amp; Sorting</h2>
               </div>
               <button
@@ -460,7 +460,10 @@ export const MonitorPage: React.FC<MonitorPageProps> = ({ onNavigate }) => {
 
           {/* System Health */}
           <section className="bg-white rounded-2xl border border-slate-200/80 p-5">
-            <h2 className="text-sm font-bold text-slate-900 mb-4">System Health</h2>
+            <div className="flex items-center gap-2.5 mb-4">
+              <SystemHealthIcon sizeClass="w-8 h-8" />
+              <h2 className="text-sm font-bold text-slate-900">System Health</h2>
+            </div>
             <div className="flex items-center gap-4">
               <DonutChart
                 size={88}

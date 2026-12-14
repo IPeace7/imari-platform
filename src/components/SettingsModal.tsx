@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, Check, Shield, Bell, Cpu, User } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, Check, Shield, Bell, Cpu, User, Camera } from 'lucide-react';
 import { UserProfile } from '../types';
 
 interface SettingsModalProps {
@@ -7,6 +7,7 @@ interface SettingsModalProps {
   onClose: () => void;
   user: UserProfile;
   onUpdateUser: (updated: UserProfile) => void;
+  onOpenProfileEditor?: () => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -14,6 +15,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   user,
   onUpdateUser,
+  onOpenProfileEditor,
 }) => {
   const [name, setName] = useState(user.name);
   const [email, setEmail] = useState(user.email);
@@ -23,6 +25,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [autoAeration, setAutoAeration] = useState(true);
   const [emailAlerts, setEmailAlerts] = useState(true);
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setName(user.name);
+      setEmail(user.email);
+      setFacility(user.facility);
+      setSaved(false);
+    }
+  }, [isOpen, user]);
 
   if (!isOpen) return null;
 
@@ -55,7 +66,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               System &amp; Account Settings
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Simulated demonstration preferences for the IMARI platform
+              Demonstrated operator preferences for the IMARI platform
             </p>
           </div>
           <button
@@ -70,9 +81,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         <form onSubmit={handleSave} className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
           <div className="space-y-3">
-            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700">
-              <User className="w-3.5 h-3.5" />
-              <span>Operator Profile</span>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700">
+                <User className="w-3.5 h-3.5" />
+                <span>Operator Profile</span>
+              </div>
+              {onOpenProfileEditor && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenProfileEditor();
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0E7A3A] hover:underline cursor-pointer"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>Edit Photo &amp; Full Profile</span>
+                </button>
+              )}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>

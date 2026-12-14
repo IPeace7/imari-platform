@@ -18,17 +18,25 @@ import {
   Menu,
   X,
   Check,
+  Building2,
 } from 'lucide-react';
 import { ImariLogo } from '../components/ImariLogo';
 import { ASSETS, LANDING_STATS } from '../data/imariData';
-import { AppRoute } from '../types';
+import { AppRoute, CompanyRegistration } from '../types';
 
 interface LandingPageProps {
   onNavigate: (route: AppRoute) => void;
   isAuthenticated: boolean;
+  companyRegistration?: CompanyRegistration | null;
+  onOpenIntro?: () => void;
 }
 
-export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenticated }) => {
+export const LandingPage: React.FC<LandingPageProps> = ({
+  onNavigate,
+  isAuthenticated,
+  companyRegistration,
+  onOpenIntro,
+}) => {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [activeNav, setActiveNav] = useState('Home');
 
@@ -62,7 +70,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
     setMobileNavOpen(false);
     const el = document.getElementById(id);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
+      const headerOffset = 80;
+      const top = el.getBoundingClientRect().top + window.scrollY - headerOffset;
+      window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
     }
   };
 
@@ -162,6 +172,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
         <div className="max-w-6xl mx-auto px-4 sm:px-6 relative">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
             <div className="lg:col-span-6 space-y-6">
+              {companyRegistration && (
+                <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50/90 border border-emerald-200/80 px-3 py-1 text-[11.5px] font-medium text-emerald-900">
+                  <Building2 className="w-3.5 h-3.5 text-[#0E7A3A] shrink-0" />
+                  <span>
+                    {companyRegistration.worksInCompany && companyRegistration.companyName
+                      ? `Organization: ${companyRegistration.companyName}`
+                      : 'Individual Visitor'}
+                  </span>
+                  {onOpenIntro && (
+                    <button
+                      type="button"
+                      onClick={onOpenIntro}
+                      className="font-semibold text-[#0E7A3A] hover:underline ml-1 cursor-pointer"
+                    >
+                      Edit
+                    </button>
+                  )}
+                </div>
+              )}
+
               <h1 className="text-4xl sm:text-5xl lg:text-[54px] font-extrabold tracking-tight text-[#0F172A] leading-[1.07] text-balance">
                 Transforming <br />
                 Waste. Creating <br />
@@ -175,10 +205,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
               <div className="flex flex-wrap items-center gap-3.5 pt-1">
                 <button
                   type="button"
-                  onClick={() => onNavigate('signup')}
+                  onClick={() => onNavigate(isAuthenticated ? 'dashboard' : 'signup')}
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#0D4A27] hover:bg-[#09381D] text-white text-sm font-semibold transition-colors cursor-pointer shadow-sm"
                 >
-                  <span>Join for Free</span>
+                  <span>{isAuthenticated ? 'Open Dashboard' : 'Join for Free'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <button
@@ -262,7 +292,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
       </section>
 
       {/* About IMARI Section */}
-      <section id="about" className="py-16 sm:py-20 bg-white">
+      <section id="about" className="scroll-mt-20 py-16 sm:py-20 bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-5 space-y-5">
@@ -279,7 +309,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
               </p>
               <button
                 type="button"
-                onClick={() => scrollToSection('how-it-works', 'About')}
+                onClick={() => scrollToSection('our-mission', 'About')}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0D4A27] hover:bg-[#09381D] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
               >
                 <span>Our Mission</span>
@@ -308,7 +338,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
           </div>
 
           {/* Mission / Purpose / Vision Triad */}
-          <div className="mt-14 pt-10 border-t border-slate-100 grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div
+            id="our-mission"
+            className="scroll-mt-24 mt-14 pt-10 border-t border-slate-100 grid grid-cols-1 md:grid-cols-3 gap-8"
+          >
             <div className="space-y-2.5 md:pr-6 md:border-r md:border-slate-100">
               <div className="w-9 h-9 rounded-full bg-[#0D4A27] text-white flex items-center justify-center">
                 <Target className="w-4 h-4" />
@@ -343,7 +376,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
       </section>
 
       {/* How It Works Section */}
-      <section id="how-it-works" className="py-16 sm:py-20 bg-[#F7FBF8] border-y border-emerald-100/50">
+      <section id="how-it-works" className="scroll-mt-20 py-16 sm:py-20 bg-[#F7FBF8] border-y border-emerald-100/50">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="text-center max-w-xl mx-auto space-y-3 mb-12">
             <div className="inline-flex items-center gap-2.5 text-xs font-semibold tracking-wider text-[#0E7A3A] uppercase">
@@ -491,10 +524,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
               </p>
               <button
                 type="button"
-                onClick={() => onNavigate('signup')}
+                onClick={() => onNavigate(isAuthenticated ? 'dashboard' : 'signup')}
                 className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#0D4A27] hover:bg-[#09381D] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
               >
-                <span>Join IMARI</span>
+                <span>{isAuthenticated ? 'Go to Dashboard' : 'Join IMARI'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
