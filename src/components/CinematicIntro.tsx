@@ -11,6 +11,8 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { ImariLogo } from './ImariLogo';
+import { LanguageSelector } from './LanguageSelector';
+import { formatMsg, useLanguage } from '../i18n/LanguageContext';
 import { CompanyRegistration } from '../types';
 
 interface CinematicIntroProps {
@@ -20,12 +22,14 @@ interface CinematicIntroProps {
 }
 
 type IntroStage = 'logo' | 'company' | 'entering';
+type ValidationKey = 'selectCompanyChoice' | 'companyNameRequired' | null;
 
 export const CinematicIntro: React.FC<CinematicIntroProps> = ({
   initialRegistration,
   onComplete,
   onSkipToLogin,
 }) => {
+  const { t } = useLanguage();
   const [stage, setStage] = useState<IntroStage>('logo');
   const [logoSettled, setLogoSettled] = useState(false);
 
@@ -37,7 +41,7 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
   const [sectorOrCity, setSectorOrCity] = useState(
     initialRegistration?.sectorOrCity || 'Kigali, Rwanda'
   );
-  const [validationError, setValidationError] = useState('');
+  const [validationErrorKey, setValidationErrorKey] = useState<ValidationKey>(null);
 
   // Stage 1: Animated IMARI logo starts at large scale and transitions smoothly to compact scale, then reveals Stage 2
   useEffect(() => {
@@ -68,15 +72,15 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
 
   const handleSubmitCompanyStep = (e: React.FormEvent) => {
     e.preventDefault();
-    setValidationError('');
+    setValidationErrorKey(null);
 
     if (worksInCompany === null) {
-      setValidationError('Please select whether you work in a company to continue.');
+      setValidationErrorKey('selectCompanyChoice');
       return;
     }
 
     if (worksInCompany && companyName.trim().length < 2) {
-      setValidationError('Please enter your valid company or organization name (at least 2 characters).');
+      setValidationErrorKey('companyNameRequired');
       return;
     }
 
@@ -94,6 +98,13 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
       onComplete(registration);
     }, 520);
   };
+
+  const validationError =
+    validationErrorKey === 'selectCompanyChoice'
+      ? t.intro.errSelectCompanyChoice
+      : validationErrorKey === 'companyNameRequired'
+      ? t.intro.errCompanyNameRequired
+      : '';
 
   return (
     <div
@@ -115,6 +126,12 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
           WebkitMaskImage: 'radial-gradient(circle at 50% 48%, transparent 24%, black 70%)',
         }}
       />
+
+      {stage === 'logo' && (
+        <div className="absolute top-5 right-5 z-20">
+          <LanguageSelector variant="light" />
+        </div>
+      )}
 
       <AnimatePresence mode="wait">
         {/* STAGE 1: ANIMATED LOGO INTRO */}
@@ -142,10 +159,10 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
               className="mt-6 space-y-1.5"
             >
               <p className="text-xs font-bold tracking-[0.2em] text-[#0E7A3A] uppercase">
-                Smart Waste &amp; Composting Platform
+                {t.intro.brandTagline}
               </p>
               <p className="text-sm text-slate-500 font-medium">
-                Transforming Waste. Creating Value across Rwanda.
+                {t.intro.brandSubtagline}
               </p>
             </motion.div>
           </motion.div>
@@ -163,24 +180,25 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
           >
             <div className="bg-white rounded-3xl border border-emerald-100/90 shadow-[0_20px_60px_rgba(13,74,39,0.09)] p-6 sm:p-9">
               {/* Header with compact logo & replay trigger */}
-              <div className="flex items-center justify-between gap-4 pb-5 border-b border-slate-100">
+              <div className="flex items-center justify-between gap-3 pb-5 border-b border-slate-100">
                 <ImariLogo className="h-8" />
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5 sm:gap-3">
+                  <LanguageSelector variant="light" />
                   <button
                     type="button"
                     onClick={replayAnimation}
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
-                    title="Replay logo animation"
+                    title={t.intro.replay}
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Replay</span>
+                    <span className="hidden sm:inline">{t.intro.replay}</span>
                   </button>
                   <button
                     type="button"
                     onClick={onSkipToLogin}
-                    className="text-xs font-semibold text-[#0E7A3A] hover:underline cursor-pointer"
+                    className="text-xs font-semibold text-[#0E7A3A] hover:underline cursor-pointer whitespace-nowrap"
                   >
-                    Sign in
+                    {t.intro.signIn}
                   </button>
                 </div>
               </div>
@@ -189,13 +207,13 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
               <div className="mt-6 space-y-2">
                 <div className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider uppercase text-[#0E7A3A]">
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Welcome to IMARI</span>
+                  <span>{t.intro.welcomeBadge}</span>
                 </div>
                 <h1 className="text-2xl sm:text-[26px] font-extrabold text-slate-900 tracking-tight leading-snug">
-                  Do you work in a company?
+                  {t.intro.companyQuestion}
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-                  Tell us how you&rsquo;re joining IMARI so we can tailor your workspace and facility experience.
+                  {t.intro.companyQuestionSubtitle}
                 </p>
               </div>
 
@@ -206,7 +224,7 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
                     type="button"
                     onClick={() => {
                       setWorksInCompany(true);
-                      setValidationError('');
+                      setValidationErrorKey(null);
                     }}
                     aria-pressed={worksInCompany === true}
                     className={`text-left p-4 rounded-2xl border-2 transition-all cursor-pointer flex items-start gap-3 ${
@@ -225,9 +243,9 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
                       <Building2 className="w-4 h-4" />
                     </span>
                     <div>
-                      <div className="text-sm font-bold text-slate-900">Yes, I do</div>
+                      <div className="text-sm font-bold text-slate-900">{t.intro.yesTitle}</div>
                       <div className="text-[11.5px] text-slate-500 mt-0.5 leading-snug">
-                        I represent a company, facility, or organization
+                        {t.intro.yesDesc}
                       </div>
                     </div>
                   </button>
@@ -236,7 +254,7 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
                     type="button"
                     onClick={() => {
                       setWorksInCompany(false);
-                      setValidationError('');
+                      setValidationErrorKey(null);
                     }}
                     aria-pressed={worksInCompany === false}
                     className={`text-left p-4 rounded-2xl border-2 transition-all cursor-pointer flex items-start gap-3 ${
@@ -255,9 +273,9 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
                       <UserCheck className="w-4 h-4" />
                     </span>
                     <div>
-                      <div className="text-sm font-bold text-slate-900">No, I don&rsquo;t</div>
+                      <div className="text-sm font-bold text-slate-900">{t.intro.noTitle}</div>
                       <div className="text-[11.5px] text-slate-500 mt-0.5 leading-snug">
-                        I am visiting as an individual or community member
+                        {t.intro.noDesc}
                       </div>
                     </div>
                   </button>
@@ -276,7 +294,7 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
                         htmlFor="intro-company-name"
                         className="block text-xs font-semibold text-slate-700 mb-1.5"
                       >
-                        Company Name <span className="text-rose-500">*</span>
+                        {t.intro.companyNameLabel} <span className="text-rose-500">*</span>
                       </label>
                       <div className="relative">
                         <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -286,9 +304,9 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
                           value={companyName}
                           onChange={(e) => {
                             setCompanyName(e.target.value);
-                            if (validationError) setValidationError('');
+                            if (validationErrorKey) setValidationErrorKey(null);
                           }}
-                          placeholder="e.g. Kigali Green Solutions Ltd"
+                          placeholder={t.intro.companyNamePlaceholder}
                           className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0E7A3A] focus:ring-2 focus:ring-emerald-600/10"
                         />
                       </div>
@@ -300,7 +318,7 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
                           htmlFor="intro-company-role"
                           className="block text-xs font-semibold text-slate-700 mb-1.5"
                         >
-                          Your Role
+                          {t.intro.roleLabel}
                         </label>
                         <div className="relative">
                           <Briefcase className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -309,7 +327,7 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
                             type="text"
                             value={companyRole}
                             onChange={(e) => setCompanyRole(e.target.value)}
-                            placeholder="e.g. Operations Manager"
+                            placeholder={t.intro.rolePlaceholder}
                             className="w-full h-10.5 pl-10 pr-3 rounded-xl border border-slate-200 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0E7A3A]"
                           />
                         </div>
@@ -320,7 +338,7 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
                           htmlFor="intro-company-city"
                           className="block text-xs font-semibold text-slate-700 mb-1.5"
                         >
-                          Location / Sector
+                          {t.intro.locationLabel}
                         </label>
                         <div className="relative">
                           <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -329,7 +347,7 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
                             type="text"
                             value={sectorOrCity}
                             onChange={(e) => setSectorOrCity(e.target.value)}
-                            placeholder="Kigali, Rwanda"
+                            placeholder={t.intro.locationPlaceholder}
                             className="w-full h-10.5 pl-10 pr-3 rounded-xl border border-slate-200 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0E7A3A]"
                           />
                         </div>
@@ -348,8 +366,10 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
                   >
                     <CheckCircle2 className="w-4 h-4 text-[#0E7A3A] shrink-0 mt-0.5" />
                     <div className="text-xs text-slate-700 leading-relaxed">
-                      <span className="font-semibold text-slate-900">Individual Visitor Access:</span>{' '}
-                      No company details required. You can explore IMARI&rsquo;s platform, sustainability impact, and sign up anytime.
+                      <span className="font-semibold text-slate-900">
+                        {t.intro.individualAccessTitle}
+                      </span>{' '}
+                      {t.intro.individualAccessDesc}
                     </div>
                   </motion.div>
                 )}
@@ -367,7 +387,7 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
                   type="submit"
                   className="w-full h-12 rounded-full bg-[#0D4A27] hover:bg-[#09381D] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-sm cursor-pointer"
                 >
-                  <span>Continue to IMARI</span>
+                  <span>{t.intro.continueBtn}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </form>
@@ -390,11 +410,11 @@ export const CinematicIntro: React.FC<CinematicIntroProps> = ({
             </div>
             <h2 className="text-xl font-extrabold text-slate-900">
               {worksInCompany && companyName.trim()
-                ? `Welcome, ${companyName.trim()}`
-                : 'Welcome to IMARI'}
+                ? formatMsg(t.intro.enteringNamed, { name: companyName.trim() })
+                : t.intro.enteringDefault}
             </h2>
             <p className="text-xs sm:text-sm text-slate-500">
-              Entering the IMARI Smart Waste &amp; Composting Platform...
+              {t.intro.enteringSub}
             </p>
           </motion.div>
         )}

@@ -23,32 +23,50 @@ import {
 import { DonutChart, SmoothAreaLineChart } from '../components/Charts';
 import { CompostBinIcon } from '../components/ImariIcons';
 import { COMPOST_ALERTS, DECOMPOSITION_SERIES } from '../data/imariData';
+import { useLanguage } from '../i18n/LanguageContext';
 import { AppRoute } from '../types';
 
 interface CompostPageProps {
   onNavigate: (route: AppRoute) => void;
 }
 
+type CompostActionNoteKey = 'watering' | 'aeration' | 'turning' | 'started' | 'paused';
+
 export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
+  const { t } = useLanguage();
   const [processingActive, setProcessingActive] = useState(true);
   const [temperature, setTemperature] = useState(56.8);
   const [moisture, setMoisture] = useState(62);
   const [oxygen, setOxygen] = useState(78);
-  const [actionNote, setActionNote] = useState<string | null>(null);
+  const [actionNoteKey, setActionNoteKey] = useState<CompostActionNoteKey | null>(null);
 
   const handleWatering = () => {
     setMoisture((m) => Math.min(70, m + 2));
-    setActionNote('Simulated watering cycle triggered (+2% moisture).');
+    setActionNoteKey('watering');
   };
 
   const handleAeration = () => {
     setOxygen((o) => Math.min(85, o + 2));
-    setTemperature((t) => Number((t - 0.4).toFixed(1)));
-    setActionNote('Chamber aeration activated (+2% oxygen, cooling -0.4°C).');
+    setTemperature((temp) => Number((temp - 0.4).toFixed(1)));
+    setActionNoteKey('aeration');
   };
 
   const handleTurning = () => {
-    setActionNote('Organic turning drum cycle initiated for Batch CB-024.');
+    setActionNoteKey('turning');
+  };
+
+  const actionNoteMap: Record<CompostActionNoteKey, string> = {
+    watering: t.compost.noteWatering,
+    aeration: t.compost.noteAeration,
+    turning: t.compost.noteTurning,
+    started: t.compost.noteStarted,
+    paused: t.compost.notePaused,
+  };
+
+  const alertCopyMap: Record<string, { title: string; subtitle: string }> = {
+    'ca-1': { title: t.compost.alerts.ca1Title, subtitle: t.compost.alerts.ca1Sub },
+    'ca-2': { title: t.compost.alerts.ca2Title, subtitle: t.compost.alerts.ca2Sub },
+    'ca-3': { title: t.compost.alerts.ca3Title, subtitle: t.compost.alerts.ca3Sub },
   };
 
   return (
@@ -62,12 +80,10 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
           />
           <div className="relative z-10">
             <p className="text-[11px] font-bold tracking-wider text-[#0E7A3A] uppercase">
-              Composting System
+              {t.compost.eyebrow}
             </p>
-            <h1 className="text-2xl font-extrabold text-slate-900 mt-1">Composting System</h1>
-            <p className="text-xs text-slate-600 mt-1">
-              Monitor the decomposition process and manage composting conditions in real time.
-            </p>
+            <h1 className="text-2xl font-extrabold text-slate-900 mt-1">{t.compost.title}</h1>
+            <p className="text-xs text-slate-600 mt-1">{t.compost.subtitle}</p>
           </div>
 
           <div className="relative z-10 flex flex-wrap items-center gap-2.5 text-xs">
@@ -83,13 +99,13 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
                   processingActive ? 'bg-emerald-600' : 'bg-amber-600'
                 }`}
               />
-              {processingActive ? 'Active' : 'Paused'}
+              {processingActive ? t.common.active : t.common.paused}
             </span>
             <span className="px-3 py-1 rounded-full bg-white/90 border border-emerald-100 font-semibold text-slate-700 tabular-nums">
-              Current Batch: CB-024
+              {t.compost.currentBatchBadge}
             </span>
             <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 font-semibold text-[#0E7A3A]">
-              Thermophilic Phase
+              {t.compost.thermophilicPhase}
             </span>
           </div>
         </section>
@@ -99,7 +115,9 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
           className="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 p-5 flex flex-col justify-between cursor-pointer hover:border-emerald-200 transition-colors"
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Decomposition Progress</span>
+            <span className="text-xs font-medium text-slate-500">
+              {t.compost.decompositionProgress}
+            </span>
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </div>
           <div className="my-2">
@@ -110,12 +128,12 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
           </div>
           <div className="flex items-center gap-1.5 text-xs text-slate-500">
             <Clock className="w-3.5 h-3.5 text-slate-400" />
-            <span>Est. completion: 2 days left</span>
+            <span>{t.compost.estCompletion2Days}</span>
           </div>
         </section>
       </div>
 
-      {/* 4-Column Sensor KPI Row matching image_d4e31039.png circular green badges */}
+      {/* 4-Column Sensor KPI Row */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl border border-slate-200/80 p-4 flex items-start justify-between">
           <div className="flex items-start gap-3">
@@ -123,14 +141,14 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
               <Thermometer className="w-[18px] h-[18px]" />
             </span>
             <div>
-              <div className="text-xs text-slate-500">Temperature</div>
+              <div className="text-xs text-slate-500">{t.common.temperature}</div>
               <div className="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
                 {temperature}°C
               </div>
               <div className="text-[11px] font-medium text-emerald-700 mt-0.5">
-                &bull; Within range
+                &bull; {t.compost.withinRange}
               </div>
-              <div className="text-[10.5px] text-slate-400 tabular-nums">Range: 50 – 65°C</div>
+              <div className="text-[10.5px] text-slate-400 tabular-nums">{t.compost.rangeTemp}</div>
             </div>
           </div>
           <ChevronRight className="w-4 h-4 text-slate-300" />
@@ -142,12 +160,16 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
               <Droplet className="w-[18px] h-[18px]" />
             </span>
             <div>
-              <div className="text-xs text-slate-500">Moisture</div>
+              <div className="text-xs text-slate-500">{t.common.moisture}</div>
               <div className="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
                 {moisture}%
               </div>
-              <div className="text-[11px] font-medium text-emerald-700 mt-0.5">&bull; Optimal</div>
-              <div className="text-[10.5px] text-slate-400 tabular-nums">Range: 50 – 70%</div>
+              <div className="text-[11px] font-medium text-emerald-700 mt-0.5">
+                &bull; {t.compost.optimalLabel}
+              </div>
+              <div className="text-[10.5px] text-slate-400 tabular-nums">
+                {t.compost.rangeMoisture}
+              </div>
             </div>
           </div>
           <ChevronRight className="w-4 h-4 text-slate-300" />
@@ -159,12 +181,16 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
               <Wind className="w-[18px] h-[18px]" />
             </span>
             <div>
-              <div className="text-xs text-slate-500">Air / Oxygen</div>
+              <div className="text-xs text-slate-500">{t.monitor.aerationOxygenLabel}</div>
               <div className="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
                 {oxygen}%
               </div>
-              <div className="text-[11px] font-medium text-emerald-700 mt-0.5">&bull; Good</div>
-              <div className="text-[10.5px] text-slate-400 tabular-nums">Optimal: 70 – 85%</div>
+              <div className="text-[11px] font-medium text-emerald-700 mt-0.5">
+                &bull; {t.compost.goodLabel}
+              </div>
+              <div className="text-[10.5px] text-slate-400 tabular-nums">
+                {t.compost.optimalOxygen}
+              </div>
             </div>
           </div>
           <ChevronRight className="w-4 h-4 text-slate-300" />
@@ -176,10 +202,16 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
               <Leaf className="w-[18px] h-[18px]" />
             </span>
             <div>
-              <div className="text-xs text-slate-500">Biological Activity</div>
-              <div className="text-xl font-extrabold text-slate-900 mt-0.5">High</div>
-              <div className="text-[11px] font-medium text-emerald-700 mt-0.5">&bull; Active</div>
-              <div className="text-[10.5px] text-slate-400 tabular-nums">Progress: 68%</div>
+              <div className="text-xs text-slate-500">{t.compost.biologicalActivity}</div>
+              <div className="text-xl font-extrabold text-slate-900 mt-0.5">
+                {t.compost.highLabel}
+              </div>
+              <div className="text-[11px] font-medium text-emerald-700 mt-0.5">
+                &bull; {t.common.active}
+              </div>
+              <div className="text-[10.5px] text-slate-400 tabular-nums">
+                {t.compost.progress68}
+              </div>
             </div>
           </div>
           <ChevronRight className="w-4 h-4 text-slate-300" />
@@ -192,27 +224,29 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-[#0E7A3A]" />
-              <h2 className="text-sm font-bold text-slate-900">Decomposition Progress</h2>
+              <h2 className="text-sm font-bold text-slate-900">{t.compost.decompositionProgress}</h2>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('monitor')}
               className="inline-flex items-center gap-1 text-xs font-semibold text-[#0E7A3A] hover:underline cursor-pointer"
             >
-              <span>View details</span>
+              <span>{t.common.viewDetails}</span>
               <ArrowRight className="w-3 h-3" />
             </button>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4 pb-4 mb-4 border-b border-slate-100 text-xs">
             <div className="px-3 py-1.5 rounded-xl bg-[#EFFAF3] border border-[#D7ECDD]">
-              <span className="block text-[10.5px] text-slate-400">Current Batch</span>
+              <span className="block text-[10.5px] text-slate-400">
+                {t.compost.currentBatchLabel}
+              </span>
               <span className="text-sm font-extrabold text-[#0E7A3A] tabular-nums">CB-024</span>
             </div>
             <div className="flex items-center gap-2">
               <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
               <div>
-                <span className="block text-[10.5px] text-slate-400">Started</span>
+                <span className="block text-[10.5px] text-slate-400">{t.compost.startedLabel}</span>
                 <span className="font-semibold text-slate-800 tabular-nums">
                   Mon, 9 Jun 2025 &middot; 08:30 AM
                 </span>
@@ -221,7 +255,9 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
             <div className="flex items-center gap-2">
               <Clock className="w-4 h-4 text-[#0E7A3A] shrink-0" />
               <div>
-                <span className="block text-[10.5px] text-slate-400">Elapsed Time</span>
+                <span className="block text-[10.5px] text-slate-400">
+                  {t.compost.elapsedTimeLabel}
+                </span>
                 <span className="font-bold text-slate-900 tabular-nums">2d 2h 12m</span>
               </div>
             </div>
@@ -232,23 +268,23 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
               <div className="flex items-center gap-4 text-[11px] font-medium text-slate-600 mb-2">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-[#0E7A3A]" />
-                  Temperature (°C)
+                  {t.compost.tempUnitLabel}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-[#4ADE80]" />
-                  Moisture (%)
+                  {t.compost.moistureUnitLabel}
                 </span>
               </div>
               <SmoothAreaLineChart
                 labels={DECOMPOSITION_SERIES.labels}
                 series={[
                   {
-                    name: 'Temperature',
+                    name: t.common.temperature,
                     color: '#0E7A3A',
                     values: DECOMPOSITION_SERIES.temperature,
                   },
                   {
-                    name: 'Moisture',
+                    name: t.common.moisture,
                     color: '#4ADE80',
                     values: DECOMPOSITION_SERIES.moisture,
                     fillArea: false,
@@ -265,7 +301,7 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
               <div className="flex items-start gap-2.5">
                 <Thermometer className="w-4 h-4 text-[#0E7A3A] mt-0.5 shrink-0" />
                 <div>
-                  <div className="text-[11px] text-slate-400">Current Temp.</div>
+                  <div className="text-[11px] text-slate-400">{t.compost.currentTempLabel}</div>
                   <div className="text-base font-extrabold text-slate-900 tabular-nums">
                     {temperature}°C
                   </div>
@@ -274,7 +310,7 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
               <div className="pt-2 border-t border-emerald-100/80 flex items-start gap-2.5">
                 <Droplet className="w-4 h-4 text-[#0E7A3A] mt-0.5 shrink-0" />
                 <div>
-                  <div className="text-[11px] text-slate-400">Current Moisture</div>
+                  <div className="text-[11px] text-slate-400">{t.compost.currentMoistureLabel}</div>
                   <div className="text-base font-extrabold text-slate-900 tabular-nums">
                     {moisture}%
                   </div>
@@ -283,47 +319,49 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
               <div className="pt-2 border-t border-emerald-100/80 flex items-start gap-2.5">
                 <Clock className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
                 <div>
-                  <div className="text-[11px] text-slate-400">Estimated Completion</div>
+                  <div className="text-[11px] text-slate-400">
+                    {t.compost.estimatedCompletionLabel}
+                  </div>
                   <div className="text-xs font-bold text-[#0E7A3A] mt-0.5 tabular-nums">
                     Tue, 17 Jun 2025
                   </div>
-                  <div className="text-[11px] text-[#0E7A3A]">~3 days left</div>
+                  <div className="text-[11px] text-[#0E7A3A]">{t.compost.approx3DaysLeft}</div>
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Process Controls matching image_d4e31039.png */}
+        {/* Process Controls */}
         <section className="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 p-5 flex flex-col justify-between space-y-3">
           <div className="space-y-2.5">
             <div className="flex items-center gap-2 mb-3">
               <Settings className="w-4 h-4 text-[#0E7A3A]" />
-              <h2 className="text-sm font-bold text-slate-900">Process Controls</h2>
+              <h2 className="text-sm font-bold text-slate-900">{t.compost.processControlsTitle}</h2>
             </div>
 
             <button
               type="button"
               onClick={() => {
                 setProcessingActive(true);
-                setActionNote('Compost chamber processing active.');
+                setActionNoteKey('started');
               }}
               className="w-full h-11 rounded-xl bg-[#0E7A3A] hover:bg-[#0B632E] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <Play className="w-4 h-4 fill-current" />
-              <span>Start Processing</span>
+              <span>{t.compost.startProcessingBtn}</span>
             </button>
 
             <button
               type="button"
               onClick={() => {
                 setProcessingActive(false);
-                setActionNote('Chamber processing paused.');
+                setActionNoteKey('paused');
               }}
               className="w-full h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <Pause className="w-3.5 h-3.5" />
-              <span>Pause</span>
+              <span>{t.compost.pauseBtn}</span>
             </button>
 
             <button
@@ -333,7 +371,7 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
             >
               <span className="inline-flex items-center gap-2">
                 <Droplet className="w-3.5 h-3.5 text-[#0E7A3A]" />
-                <span>Start Watering</span>
+                <span>{t.compost.startWateringBtn}</span>
               </span>
               <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
             </button>
@@ -345,7 +383,7 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
             >
               <span className="inline-flex items-center gap-2">
                 <Fan className="w-3.5 h-3.5 text-slate-600" />
-                <span>Activate Aeration</span>
+                <span>{t.compost.activateAerationBtn}</span>
               </span>
               <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
             </button>
@@ -357,21 +395,21 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
             >
               <span className="inline-flex items-center gap-2">
                 <Fan className="w-3.5 h-3.5 text-slate-600" />
-                <span>Start Turning Cycle</span>
+                <span>{t.compost.startTurningBtn}</span>
               </span>
               <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
             </button>
           </div>
 
-          {actionNote && (
+          {actionNoteKey && (
             <div className="rounded-lg bg-emerald-50 border border-emerald-100 px-3 py-2 text-[11px] font-medium text-emerald-800">
-              {actionNote}
+              {actionNoteMap[actionNoteKey]}
             </div>
           )}
         </section>
       </div>
 
-      {/* Bottom 3-Column Row matching image_d4e31039.png */}
+      {/* Bottom 3-Column Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Chamber Capacity */}
         <section className="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4">
@@ -380,14 +418,14 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
               <span className="w-7 h-7 rounded-lg bg-[#EAF7EF] text-[#0E7A3A] flex items-center justify-center shrink-0">
                 <CompostBinIcon className="w-4 h-4" />
               </span>
-              <h2 className="text-sm font-bold text-slate-900">Chamber Capacity</h2>
+              <h2 className="text-sm font-bold text-slate-900">{t.compost.chamberCapacityTitle}</h2>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('monitor')}
               className="inline-flex items-center gap-1 text-xs font-semibold text-[#0E7A3A] hover:underline cursor-pointer"
             >
-              <span>View details</span>
+              <span>{t.common.viewDetails}</span>
               <ArrowRight className="w-3 h-3" />
             </button>
           </div>
@@ -397,10 +435,10 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
               size={110}
               strokeWidth={13}
               centerPrimary="72%"
-              centerSecondary="Filled"
+              centerSecondary={t.compost.filledLabel}
               segments={[
-                { label: 'Filled', value: 72, color: '#0E7A3A' },
-                { label: 'Remaining', value: 28, color: '#E2E8F0' },
+                { label: t.compost.filledLabel, value: 72, color: '#0E7A3A' },
+                { label: t.compost.remainingLabel, value: 28, color: '#E2E8F0' },
               ]}
             />
 
@@ -408,21 +446,21 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-slate-500">
                   <span className="w-2 h-2 rounded-full bg-[#0E7A3A] shrink-0" />
-                  Organic waste quantity
+                  {t.compost.organicWasteQty}
                 </span>
                 <span className="font-bold text-slate-900 tabular-nums">320 kg</span>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-slate-500">
                   <span className="w-2 h-2 rounded-full bg-slate-300 shrink-0" />
-                  Remaining capacity
+                  {t.compost.remainingCapacity}
                 </span>
                 <span className="font-bold text-slate-900 tabular-nums">180 kg</span>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-slate-500">
                   <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0" />
-                  Total capacity
+                  {t.compost.totalCapacity}
                 </span>
                 <span className="font-bold text-slate-900 tabular-nums">500 kg</span>
               </div>
@@ -432,10 +470,8 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
           <div className="rounded-xl bg-amber-50 border border-amber-200/70 px-3.5 py-2.5 flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <div>
-              <div className="text-xs font-bold text-amber-900">Near full</div>
-              <div className="text-[11px] text-amber-800">
-                Chamber is 72% full. Consider next batch soon.
-              </div>
+              <div className="text-xs font-bold text-amber-900">{t.compost.nearFullTitle}</div>
+              <div className="text-[11px] text-amber-800">{t.compost.nearFullDesc}</div>
             </div>
           </div>
         </section>
@@ -445,7 +481,7 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Bell className="w-4 h-4 text-slate-700" />
-              <h2 className="text-sm font-bold text-slate-900">Alerts &amp; Notifications</h2>
+              <h2 className="text-sm font-bold text-slate-900">{t.compost.alertsTitle}</h2>
               <span className="px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-600 text-[10.5px] font-bold tabular-nums">
                 2
               </span>
@@ -455,72 +491,78 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
               onClick={() => onNavigate('alerts')}
               className="inline-flex items-center gap-1 text-xs font-semibold text-[#0E7A3A] hover:underline cursor-pointer"
             >
-              <span>View all</span>
+              <span>{t.common.viewAll}</span>
               <ArrowRight className="w-3 h-3" />
             </button>
           </div>
 
           <div className="space-y-2.5">
-            {COMPOST_ALERTS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onNavigate('alerts')}
-                className="w-full text-left rounded-xl bg-slate-50/80 hover:bg-slate-100/80 border border-slate-100 p-3 flex items-center justify-between gap-2 transition-colors cursor-pointer"
-              >
-                <div className="flex items-start gap-2.5">
-                  {item.level === 'success' ? (
-                    <span className="w-6 h-6 rounded-full bg-[#0E7A3A] text-white flex items-center justify-center shrink-0 mt-0.5">
-                      <Info className="w-3.5 h-3.5" />
-                    </span>
-                  ) : (
-                    <span
-                      className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
-                        item.level === 'warning'
-                          ? 'bg-rose-50 text-rose-500'
-                          : 'bg-amber-50 text-amber-500'
-                      }`}
-                    >
-                      <AlertTriangle className="w-3.5 h-3.5" />
-                    </span>
-                  )}
-                  <div>
-                    <div
-                      className={`text-xs font-bold ${
-                        item.level === 'warning'
-                          ? 'text-rose-600'
-                          : item.level === 'amber'
-                          ? 'text-amber-700'
-                          : 'text-[#0E7A3A]'
-                      }`}
-                    >
-                      {item.title}
+            {COMPOST_ALERTS.map((item) => {
+              const copy = alertCopyMap[item.id] ?? {
+                title: item.title,
+                subtitle: item.subtitle,
+              };
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onNavigate('alerts')}
+                  className="w-full text-left rounded-xl bg-slate-50/80 hover:bg-slate-100/80 border border-slate-100 p-3 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-start gap-2.5">
+                    {item.level === 'success' ? (
+                      <span className="w-6 h-6 rounded-full bg-[#0E7A3A] text-white flex items-center justify-center shrink-0 mt-0.5">
+                        <Info className="w-3.5 h-3.5" />
+                      </span>
+                    ) : (
+                      <span
+                        className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                          item.level === 'warning'
+                            ? 'bg-rose-50 text-rose-500'
+                            : 'bg-amber-50 text-amber-500'
+                        }`}
+                      >
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                      </span>
+                    )}
+                    <div>
+                      <div
+                        className={`text-xs font-bold ${
+                          item.level === 'warning'
+                            ? 'text-rose-600'
+                            : item.level === 'amber'
+                            ? 'text-amber-700'
+                            : 'text-[#0E7A3A]'
+                        }`}
+                      >
+                        {copy.title}
+                      </div>
+                      <div className="text-[11px] text-slate-500">{copy.subtitle}</div>
                     </div>
-                    <div className="text-[11px] text-slate-500">{item.subtitle}</div>
                   </div>
-                </div>
-                <div className="flex items-center gap-1 shrink-0 text-[10.5px] text-slate-400 tabular-nums">
-                  <span>{item.time}</span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
-                </div>
-              </button>
-            ))}
+                  <div className="flex items-center gap-1 shrink-0 text-[10.5px] text-slate-400 tabular-nums">
+                    <span>{item.time}</span>
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </section>
 
-        {/* Compost Output matching image_d4e31039.png */}
+        {/* Compost Output */}
         <section className="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Leaf className="w-4 h-4 text-[#0E7A3A] fill-[#0E7A3A]" />
-              <h2 className="text-sm font-bold text-slate-900">Compost Output</h2>
+              <h2 className="text-sm font-bold text-slate-900">{t.compost.compostOutputTitle}</h2>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('reports')}
               className="inline-flex items-center gap-1 text-xs font-semibold text-[#0E7A3A] hover:underline cursor-pointer"
             >
-              <span>View details</span>
+              <span>{t.common.viewDetails}</span>
               <ArrowRight className="w-3 h-3" />
             </button>
           </div>
@@ -531,7 +573,7 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
                 <span className="w-6 h-6 rounded-full bg-white text-[#0E7A3A] border border-[#D7ECDD] flex items-center justify-center shrink-0">
                   <Package className="w-3.5 h-3.5" />
                 </span>
-                <span>Total Compost Produced</span>
+                <span>{t.compost.totalCompostProduced}</span>
               </div>
               <div className="text-xl font-extrabold text-slate-900 tabular-nums mt-2">412 kg</div>
             </div>
@@ -541,7 +583,7 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
                 <span className="w-6 h-6 rounded-full bg-[#EAF7EF] text-[#0E7A3A] flex items-center justify-center shrink-0">
                   <Layers className="w-3.5 h-3.5" />
                 </span>
-                <span>Completed Batches</span>
+                <span>{t.compost.completedBatches}</span>
               </div>
               <div className="text-xl font-extrabold text-slate-900 tabular-nums mt-2">8</div>
             </div>
@@ -553,12 +595,12 @@ export const CompostPage: React.FC<CompostPageProps> = ({ onNavigate }) => {
                 <Truck className="w-4 h-4" />
               </span>
               <div>
-                <div className="text-[11px] text-slate-500">Ready for Collection</div>
+                <div className="text-[11px] text-slate-500">{t.compost.readyForCollection}</div>
                 <div className="text-lg font-extrabold text-slate-900 tabular-nums">120 kg</div>
               </div>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-[#0E7A3A] text-[11px] font-semibold">
-              Queued
+              {t.compost.queuedLabel}
             </span>
           </div>
         </section>

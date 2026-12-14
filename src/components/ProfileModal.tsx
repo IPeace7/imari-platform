@@ -13,6 +13,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { ASSETS } from '../data/imariData';
+import { useLanguage } from '../i18n/LanguageContext';
 import { UserProfile } from '../types';
 
 interface ProfileModalProps {
@@ -23,13 +24,22 @@ interface ProfileModalProps {
   initialEditMode?: boolean;
 }
 
+type ProfileErrorKey =
+  | 'invalidType'
+  | 'fileTooLarge'
+  | 'processImage'
+  | 'nameRequired'
+  | 'validEmail'
+  | 'roleRequired'
+  | 'facilityRequired';
+
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const MAX_RAW_FILE_BYTES = 4 * 1024 * 1024; // 4 MB
 
 async function processAvatarFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Could not read the selected image file.'));
+    reader.onerror = () => reject(new Error('READ_ERROR'));
     reader.onload = () => {
       const rawUrl = String(reader.result || '');
       const img = new Image();
@@ -51,7 +61,7 @@ async function processAvatarFile(file: File): Promise<string> {
         ctx.drawImage(img, 0, 0, w, h);
         resolve(canvas.toDataURL('image/jpeg', 0.86));
       };
-      img.onerror = () => reject(new Error('Selected file could not be decoded as an image.'));
+      img.onerror = () => reject(new Error('DECODE_ERROR'));
       img.src = rawUrl;
     };
     reader.readAsDataURL(file);
@@ -65,18 +75,17 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onUpdateUser,
   initialEditMode = false,
 }) => {
+  const { t } = useLanguage();
   const [isEditing, setIsEditing] = useState(initialEditMode);
   const [name, setName] = useState(user.name);
   const [email, setEmail] = useState(user.email);
   const [role, setRole] = useState(user.role);
   const [facility, setFacility] = useState(user.facility);
   const [phone, setPhone] = useState(user.phone || '+250 788 123 456');
-  const [bio, setBio] = useState(
-    user.bio || 'Overseeing automated sorting and composting operations in Kigali.'
-  );
+  const [bio, setBio] = useState(user.bio || '');
   const [previewAvatar, setPreviewAvatar] = useState(user.avatarUrl);
-  const [error, setError] = useState('');
-  const [savedNotice, setSavedNotice] = useState('');
+  const [errorKey, setErrorKey] = useState<ProfileErrorKey | null>(null);
+  const [savedFlag, setSavedFlag] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -87,28 +96,40 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       setRole(user.role);
       setFacility(user.facility);
       setPhone(user.phone || '+250 788 123 456');
-      setBio(user.bio || 'Overseeing automated sorting and composting operations in Kigali.');
+      setBio(user.bio || '');
       setPreviewAvatar(user.avatarUrl);
-      setError('');
-      setSavedNotice('');
+      setErrorKey(null);
+      setSavedFlag(false);
     }
   }, [isOpen, initialEditMode, user]);
 
   if (!isOpen) return null;
 
+  const errorMap: Record<ProfileErrorKey, string> = {
+    invalidType: t.modals.profile.errInvalidType,
+    fileTooLarge: t.modals.profile.errFileTooLarge,
+    processImage: t.modals.profile.errProcessImage,
+    nameRequired: t.modals.profile.errNameRequired,
+    validEmail: t.modals.profile.errValidEmail,
+    roleRequired: t.modals.profile.errRoleRequired,
+    facilityRequired: t.modals.profile.errFacilityRequired,
+  };
+  const error = errorKey ? errorMap[errorKey] : '';
+  const savedNotice = savedFlag ? t.modals.profile.savedNotice : '';
+
   const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    setError('');
+    setErrorKey(null);
     const file = e.target.files?.[0];
     if (!file) return;
 
     if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-      setError('Please choose a valid image format (JPG, PNG, WebP, or GIF).');
+      setErrorKey('invalidType');
       e.target.value = '';
       return;
     }
 
     if (file.size > MAX_RAW_FILE_BYTES) {
-      setError('Image is too large. Please select a photograph smaller than 4 MB.');
+      setErrorKey('fileTooLarge');
       e.target.value = '';
       return;
     }
@@ -117,31 +138,31 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       const processedUrl = await processAvatarFile(file);
       setPreviewAvatar(processedUrl);
       setIsEditing(true);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to process image.');
+    } catch {
+      setErrorKey('processImage');
     }
     e.target.value = '';
   };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
-    setSavedNotice('');
+    setErrorKey(null);
+    setSavedFlag(false);
 
     if (!name.trim()) {
-      setError('Full name is required.');
+      setErrorKey('nameRequired');
       return;
     }
     if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError('Please enter a valid email address.');
+      setErrorKey('validEmail');
       return;
     }
     if (!role.trim()) {
-      setError('Role / title is required.');
+      setErrorKey('roleRequired');
       return;
     }
     if (!facility.trim()) {
-      setError('Facility location is required.');
+      setErrorKey('facilityRequired');
       return;
     }
 
@@ -157,7 +178,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
     onUpdateUser(updatedUser);
     setIsEditing(false);
-    setSavedNotice('Profile changes saved locally and updated across the platform.');
+    setSavedFlag(true);
   };
 
   return (
@@ -172,17 +193,17 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-gradient-to-r from-[#EFFAF2] via-[#F6FCF8] to-white">
           <div>
             <h2 id="profile-modal-title" className="text-lg font-bold text-slate-900">
-              {isEditing ? 'Edit User Profile' : 'User Profile'}
+              {isEditing ? t.modals.profile.editTitle : t.modals.profile.viewTitle}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Manage your IMARI operator identity and profile photograph
+              {t.modals.profile.subtitle}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white/80 transition-colors cursor-pointer"
-            aria-label="Close profile dialog"
+            aria-label={t.modals.profile.closeAria}
           >
             <X className="w-4 h-4" />
           </button>
@@ -203,8 +224,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-[#0E7A3A] hover:bg-[#0B632E] text-white flex items-center justify-center shadow-sm border-2 border-white cursor-pointer"
-                    title="Upload new photo"
-                    aria-label="Upload new profile photograph"
+                    title={t.modals.profile.uploadTooltip}
+                    aria-label={t.modals.profile.uploadTooltip}
                   >
                     <Camera className="w-3.5 h-3.5" />
                   </button>
@@ -217,7 +238,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 <div className="text-xs text-slate-500 mt-0.5">{facility || user.facility}</div>
                 {previewAvatar !== user.avatarUrl && (
                   <span className="inline-block mt-1.5 text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
-                    New photo preview — click Save Changes to apply
+                    {t.modals.profile.newPhotoPreviewNote}
                   </span>
                 )}
               </div>
@@ -239,17 +260,17 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-emerald-200 text-xs font-semibold text-[#0E7A3A] hover:bg-emerald-50 cursor-pointer"
                   >
                     <Camera className="w-3.5 h-3.5" />
-                    <span>Change Photo</span>
+                    <span>{t.modals.profile.changePhoto}</span>
                   </button>
                   {previewAvatar !== ASSETS.userAvatar && (
                     <button
                       type="button"
                       onClick={() => setPreviewAvatar(ASSETS.userAvatar)}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
-                      title="Reset to default avatar"
+                      title={t.common.reset}
                     >
                       <RotateCcw className="w-3 h-3" />
-                      <span>Reset</span>
+                      <span>{t.common.reset}</span>
                     </button>
                   )}
                 </>
@@ -258,12 +279,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   type="button"
                   onClick={() => {
                     setIsEditing(true);
-                    setSavedNotice('');
+                    setSavedFlag(false);
                   }}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0E7A3A] hover:bg-[#0B632E] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
-                  <span>Edit Profile</span>
+                  <span>{t.modals.profile.editProfile}</span>
                 </button>
               )}
             </div>
@@ -289,14 +310,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3.5">
                   <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
                     <Mail className="w-3.5 h-3.5" />
-                    <span>Email Address</span>
+                    <span>{t.modals.profile.emailLabel}</span>
                   </div>
                   <div className="text-sm font-semibold text-slate-900 mt-1 break-all">{user.email}</div>
                 </div>
                 <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3.5">
                   <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
                     <Phone className="w-3.5 h-3.5" />
-                    <span>Phone Number</span>
+                    <span>{t.modals.profile.phoneLabel}</span>
                   </div>
                   <div className="text-sm font-semibold text-slate-900 mt-1 tabular-nums">
                     {user.phone || '+250 788 123 456'}
@@ -305,31 +326,31 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3.5">
                   <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
                     <Briefcase className="w-3.5 h-3.5" />
-                    <span>Role</span>
+                    <span>{t.modals.profile.roleLabel}</span>
                   </div>
                   <div className="text-sm font-semibold text-slate-900 mt-1">{user.role}</div>
                 </div>
                 <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3.5">
                   <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
                     <MapPin className="w-3.5 h-3.5" />
-                    <span>Facility</span>
+                    <span>{t.modals.profile.facilityLabel}</span>
                   </div>
                   <div className="text-sm font-semibold text-slate-900 mt-1">{user.facility}</div>
                 </div>
               </div>
 
               <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3.5">
-                <div className="text-[11px] font-medium text-slate-400">About / Responsibility</div>
+                <div className="text-[11px] font-medium text-slate-400">
+                  {t.modals.profile.aboutLabel}
+                </div>
                 <p className="text-xs text-slate-700 mt-1 leading-relaxed">
-                  {user.bio || 'Overseeing automated sorting and composting operations in Kigali.'}
+                  {user.bio || t.modals.profile.defaultBio}
                 </p>
               </div>
 
               <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 flex items-center gap-2 text-[11px] text-slate-500">
                 <ShieldCheck className="w-4 h-4 text-[#0E7A3A] shrink-0" />
-                <span>
-                  Profile updates are saved in browser storage for this session (no backend server connected).
-                </span>
+                <span>{t.modals.profile.storageNotice}</span>
               </div>
             </div>
           ) : (
@@ -337,19 +358,19 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Full Name <span className="text-rose-500">*</span>
+                    {t.modals.profile.fullNameLabel} <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Enter full name"
+                    placeholder={t.modals.profile.fullNamePlaceholder}
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-[#0E7A3A]"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Email Address <span className="text-rose-500">*</span>
+                    {t.modals.profile.emailLabel} <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="email"
@@ -361,7 +382,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Role / Title <span className="text-rose-500">*</span>
+                    {t.modals.profile.roleInputLabel} <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
@@ -373,7 +394,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Phone Number
+                    {t.modals.profile.phoneLabel}
                   </label>
                   <input
                     type="tel"
@@ -387,7 +408,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Facility Location <span className="text-rose-500">*</span>
+                  {t.modals.profile.facilityInputLabel} <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -400,13 +421,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Bio / Operational Notes
+                  {t.modals.profile.bioInputLabel}
                 </label>
                 <textarea
                   rows={2}
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}
-                  placeholder="Describe your operational focus..."
+                  placeholder={t.modals.profile.bioPlaceholder}
                   className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-[#0E7A3A] resize-none"
                 />
               </div>
@@ -420,21 +441,21 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     setRole(user.role);
                     setFacility(user.facility);
                     setPhone(user.phone || '+250 788 123 456');
-                    setBio(user.bio || 'Overseeing automated sorting and composting operations in Kigali.');
+                    setBio(user.bio || '');
                     setPreviewAvatar(user.avatarUrl);
-                    setError('');
+                    setErrorKey(null);
                     setIsEditing(false);
                   }}
                   className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
                 >
-                  Cancel
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
                   className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#0E7A3A] hover:bg-[#0B632E] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5" />
-                  <span>Save Changes</span>
+                  <span>{t.common.saveChanges}</span>
                 </button>
               </div>
             </form>

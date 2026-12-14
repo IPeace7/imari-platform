@@ -1,4 +1,5 @@
 import { ASSETS } from '../data/imariData';
+import { TranslationSchema } from '../i18n/types';
 import { AuthSession, CompanyRegistration, UserProfile } from '../types';
 
 const ACCOUNTS_KEY = 'imari_registered_accounts_v1';
@@ -24,6 +25,7 @@ interface StoredAccount {
 export interface AuthResult {
   ok: boolean;
   error?: string;
+  errorCode?: keyof TranslationSchema['auth']['errors'];
   user?: UserProfile;
   session?: AuthSession;
 }
@@ -212,19 +214,32 @@ export async function registerAccount(params: {
   const cleanEmail = params.email.trim().toLowerCase();
 
   if (cleanName.length < 2) {
-    return { ok: false, error: 'Please enter your full name (at least 2 characters).' };
+    return {
+      ok: false,
+      errorCode: 'nameRequired',
+      error: 'Please enter your full name (at least 2 characters).',
+    };
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-    return { ok: false, error: 'Please enter a valid email address.' };
+    return {
+      ok: false,
+      errorCode: 'invalidEmail',
+      error: 'Please enter a valid email address.',
+    };
   }
   if (params.password.length < 6) {
-    return { ok: false, error: 'Password must be at least 6 characters long.' };
+    return {
+      ok: false,
+      errorCode: 'passwordMin',
+      error: 'Password must be at least 6 characters long.',
+    };
   }
 
   const accounts = await loadAccounts();
   if (accounts.some((a) => a.email.toLowerCase() === cleanEmail)) {
     return {
       ok: false,
+      errorCode: 'accountExists',
       error: 'An account with this email already exists. Please switch to Login to sign in.',
     };
   }
@@ -266,10 +281,18 @@ export async function loginWithCredentials(params: {
   const cleanEmail = params.email.trim().toLowerCase();
 
   if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-    return { ok: false, error: 'Please enter a valid email address.' };
+    return {
+      ok: false,
+      errorCode: 'invalidEmail',
+      error: 'Please enter a valid email address.',
+    };
   }
   if (!params.password) {
-    return { ok: false, error: 'Please enter your password.' };
+    return {
+      ok: false,
+      errorCode: 'passwordRequired',
+      error: 'Please enter your password.',
+    };
   }
 
   const accounts = await loadAccounts();
@@ -277,6 +300,7 @@ export async function loginWithCredentials(params: {
   if (!account) {
     return {
       ok: false,
+      errorCode: 'accountNotFound',
       error: 'No account found with this email address. Please sign up first or use the demo operator credentials.',
     };
   }
@@ -285,6 +309,7 @@ export async function loginWithCredentials(params: {
   if (attemptedHash !== account.passwordHash) {
     return {
       ok: false,
+      errorCode: 'incorrectPassword',
       error: 'Incorrect password. Please check your password and try again.',
     };
   }

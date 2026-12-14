@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { ImariLogo } from './ImariLogo';
 import { CompostBinIcon, ConveyorIcon, MonitorRingIcon } from './ImariIcons';
+import { LanguageSelector } from './LanguageSelector';
+import { formatMsg, useLanguage } from '../i18n/LanguageContext';
 import { AppRoute, UserProfile } from '../types';
 import { DASHBOARD_ALERTS } from '../data/imariData';
 
@@ -28,137 +30,36 @@ interface AppShellProps {
   children: React.ReactNode;
 }
 
-const NAV_ITEMS: {
-  id: AppRoute;
-  label: string;
-  icon: React.FC<{ className?: string }>;
-}[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: Home },
-  { id: 'conveyor', label: 'Conveyor', icon: ConveyorIcon },
-  { id: 'compost', label: 'Compost', icon: CompostBinIcon },
-  { id: 'monitor', label: 'Monitor', icon: MonitorRingIcon },
-  { id: 'reports', label: 'Report', icon: FileEdit },
-  { id: 'alerts', label: 'Alerts', icon: Bell },
+const NAV_ICONS: Record<
+  'dashboard' | 'conveyor' | 'compost' | 'monitor' | 'reports' | 'alerts',
+  React.FC<{ className?: string }>
+> = {
+  dashboard: Home,
+  conveyor: ConveyorIcon,
+  compost: CompostBinIcon,
+  monitor: MonitorRingIcon,
+  reports: FileEdit,
+  alerts: Bell,
+};
+
+const NAV_ORDER: ('dashboard' | 'conveyor' | 'compost' | 'monitor' | 'reports' | 'alerts')[] = [
+  'dashboard',
+  'conveyor',
+  'compost',
+  'monitor',
+  'reports',
+  'alerts',
 ];
 
 interface SearchEntry {
   id: string;
   label: string;
   sub: string;
-  category: 'Module' | 'Batch' | 'Hardware' | 'Account';
+  category: string;
   keywords: string;
   action: 'route' | 'profile' | 'settings';
   route?: AppRoute;
 }
-
-const GLOBAL_SEARCH_INDEX: SearchEntry[] = [
-  {
-    id: 's-dashboard',
-    label: 'Dashboard Overview',
-    sub: 'Compost production (90 kg), System Status & Batch IM-024',
-    category: 'Module',
-    keywords: 'home overview production efficiency 842 kg 3.2 tons',
-    action: 'route',
-    route: 'dashboard',
-  },
-  {
-    id: 's-conveyor',
-    label: 'Automated Waste Sorting (Conveyor)',
-    sub: 'Conveyor 1.2 m/s, Sorting Arms 1–3, selective arm controls',
-    category: 'Module',
-    keywords: 'conveyor sorting arm 1 arm 2 arm 3 organic plastic metal start pause stop',
-    action: 'route',
-    route: 'conveyor',
-  },
-  {
-    id: 's-compost',
-    label: 'Composting System (Batch CB-024)',
-    sub: 'Thermophilic Phase · 56.8°C · 62% Moisture · 78% Oxygen',
-    category: 'Module',
-    keywords: 'compost temperature moisture oxygen decomposition chamber capacity watering aeration',
-    action: 'route',
-    route: 'compost',
-  },
-  {
-    id: 's-monitor',
-    label: 'Live System Overview (Monitor)',
-    sub: 'Environmental trends, 12/12 sensors & System Health',
-    category: 'Module',
-    keywords: 'monitor live telemetry system health sensors trends oxygen',
-    action: 'route',
-    route: 'monitor',
-  },
-  {
-    id: 's-reports',
-    label: 'System Reports & Analytics',
-    sub: '12,480 kg processed · Batch CB-021 to CB-024 · CSV Export',
-    category: 'Module',
-    keywords: 'reports analytics export csv performance environmental impact',
-    action: 'route',
-    route: 'reports',
-  },
-  {
-    id: 's-alerts',
-    label: 'System Alerts & Notifications',
-    sub: 'Chamber temperature warnings, sensor diagnostics & history',
-    category: 'Module',
-    keywords: 'alerts notifications warnings resolved diagnostics',
-    action: 'route',
-    route: 'alerts',
-  },
-  {
-    id: 's-batch-im024',
-    label: 'Batch IM-024 · Organic Compost',
-    sub: '78% complete · Active monitoring cycle in Dashboard',
-    category: 'Batch',
-    keywords: 'im-024 im024 organic compost batch progress 78%',
-    action: 'route',
-    route: 'dashboard',
-  },
-  {
-    id: 's-batch-cb024',
-    label: 'Batch CB-024 · Chamber Cycle',
-    sub: '620 kg input · Day 9 of 14 · Thermophilic stage',
-    category: 'Batch',
-    keywords: 'cb-024 cb024 cb-023 cb-022 cb-021 chamber batch',
-    action: 'route',
-    route: 'compost',
-  },
-  {
-    id: 's-arms',
-    label: 'Sorting Arms 1–3 Controls',
-    sub: 'Organic (Arm 1), Plastic (Arm 2), Metal (Arm 3)',
-    category: 'Hardware',
-    keywords: 'arm 1 arm 2 arm 3 organic waste plastic waste metal waste actuator',
-    action: 'route',
-    route: 'conveyor',
-  },
-  {
-    id: 's-sensors',
-    label: 'Chamber Moisture & Temperature Probes',
-    sub: 'Real-time environmental sensor readings & calibration',
-    category: 'Hardware',
-    keywords: 'temperature moisture humidity oxygen sensor probe ph',
-    action: 'route',
-    route: 'monitor',
-  },
-  {
-    id: 's-profile',
-    label: 'My Profile & Account Photo',
-    sub: 'View or edit operator name, facility & profile photograph',
-    category: 'Account',
-    keywords: 'profile account avatar photo name email edit user company',
-    action: 'profile',
-  },
-  {
-    id: 's-settings',
-    label: 'System & Threshold Settings',
-    sub: 'Chamber max temperature, min moisture & notifications',
-    category: 'Account',
-    keywords: 'settings preferences thresholds automation',
-    action: 'settings',
-  },
-];
 
 export const AppShell: React.FC<AppShellProps> = ({
   currentRoute,
@@ -170,6 +71,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   activeAlertCount,
   children,
 }) => {
+  const { t } = useLanguage();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
@@ -178,17 +80,129 @@ export const AppShell: React.FC<AppShellProps> = ({
   const [profileOpen, setProfileOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
+  const searchIndex = useMemo<SearchEntry[]>(
+    () => [
+      {
+        id: 's-dashboard',
+        label: t.shell.searchEntries.dashboardLabel,
+        sub: t.shell.searchEntries.dashboardSub,
+        category: t.shell.searchCategories.module,
+        keywords: 'home overview production efficiency 842 kg 3.2 tons dashboard imari',
+        action: 'route',
+        route: 'dashboard',
+      },
+      {
+        id: 's-conveyor',
+        label: t.shell.searchEntries.conveyorLabel,
+        sub: t.shell.searchEntries.conveyorSub,
+        category: t.shell.searchCategories.module,
+        keywords: 'conveyor sorting arm 1 arm 2 arm 3 organic plastic metal start pause stop convoyeur mkanda',
+        action: 'route',
+        route: 'conveyor',
+      },
+      {
+        id: 's-compost',
+        label: t.shell.searchEntries.compostLabel,
+        sub: t.shell.searchEntries.compostSub,
+        category: t.shell.searchCategories.module,
+        keywords: 'compost temperature moisture oxygen decomposition chamber capacity watering aeration mboji ifumbire',
+        action: 'route',
+        route: 'compost',
+      },
+      {
+        id: 's-monitor',
+        label: t.shell.searchEntries.monitorLabel,
+        sub: t.shell.searchEntries.monitorSub,
+        category: t.shell.searchCategories.module,
+        keywords: 'monitor live telemetry system health sensors trends oxygen moniteur ufuatiliaji',
+        action: 'route',
+        route: 'monitor',
+      },
+      {
+        id: 's-reports',
+        label: t.shell.searchEntries.reportsLabel,
+        sub: t.shell.searchEntries.reportsSub,
+        category: t.shell.searchCategories.module,
+        keywords: 'reports analytics export csv performance environmental impact rapports ripoti raporo',
+        action: 'route',
+        route: 'reports',
+      },
+      {
+        id: 's-alerts',
+        label: t.shell.searchEntries.alertsLabel,
+        sub: t.shell.searchEntries.alertsSub,
+        category: t.shell.searchCategories.module,
+        keywords: 'alerts notifications warnings resolved diagnostics alertes tahadhari impuruza',
+        action: 'route',
+        route: 'alerts',
+      },
+      {
+        id: 's-batch-im024',
+        label: t.shell.searchEntries.batchImLabel,
+        sub: t.shell.searchEntries.batchImSub,
+        category: t.shell.searchCategories.batch,
+        keywords: 'im-024 im024 organic compost batch progress 78%',
+        action: 'route',
+        route: 'dashboard',
+      },
+      {
+        id: 's-batch-cb024',
+        label: t.shell.searchEntries.batchCbLabel,
+        sub: t.shell.searchEntries.batchCbSub,
+        category: t.shell.searchCategories.batch,
+        keywords: 'cb-024 cb024 cb-023 cb-022 cb-021 chamber batch',
+        action: 'route',
+        route: 'compost',
+      },
+      {
+        id: 's-arms',
+        label: t.shell.searchEntries.armsLabel,
+        sub: t.shell.searchEntries.armsSub,
+        category: t.shell.searchCategories.hardware,
+        keywords: 'arm 1 arm 2 arm 3 organic waste plastic waste metal waste actuator bras mkono',
+        action: 'route',
+        route: 'conveyor',
+      },
+      {
+        id: 's-sensors',
+        label: t.shell.searchEntries.sensorsLabel,
+        sub: t.shell.searchEntries.sensorsSub,
+        category: t.shell.searchCategories.hardware,
+        keywords: 'temperature moisture humidity oxygen sensor probe capteurs vihisi',
+        action: 'route',
+        route: 'monitor',
+      },
+      {
+        id: 's-profile',
+        label: t.shell.searchEntries.profileLabel,
+        sub: t.shell.searchEntries.profileSub,
+        category: t.shell.searchCategories.account,
+        keywords: 'profile account avatar photo name email edit user company profil wasifu umwirondoro',
+        action: 'profile',
+      },
+      {
+        id: 's-settings',
+        label: t.shell.searchEntries.settingsLabel,
+        sub: t.shell.searchEntries.settingsSub,
+        category: t.shell.searchCategories.account,
+        keywords: 'settings preferences thresholds automation language parametres mipangilio igenamiterere',
+        action: 'settings',
+      },
+    ],
+    [t]
+  );
+
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
-    return GLOBAL_SEARCH_INDEX.filter(
+    return searchIndex.filter(
       (item) =>
         item.label.toLowerCase().includes(q) ||
         item.sub.toLowerCase().includes(q) ||
         item.category.toLowerCase().includes(q) ||
         item.keywords.toLowerCase().includes(q)
     );
-  }, [searchQuery]);
+  }, [searchQuery, searchIndex]);
 
   useEffect(() => {
     setActiveSearchIndex(0);
@@ -224,6 +238,28 @@ export const AppShell: React.FC<AppShellProps> = ({
     searchInputRef.current?.blur();
   };
 
+  const translatedAlertText = (id: string) => {
+    if (id === 'al-1') {
+      return {
+        title: t.dashboard.alerts.al1Title,
+        subtitle: t.dashboard.alerts.al1Sub,
+        ago: t.dashboard.alerts.al1Ago,
+      };
+    }
+    if (id === 'al-2') {
+      return {
+        title: t.dashboard.alerts.al2Title,
+        subtitle: t.dashboard.alerts.al2Sub,
+        ago: t.dashboard.alerts.al2Ago,
+      };
+    }
+    return {
+      title: t.dashboard.alerts.al3Title,
+      subtitle: t.dashboard.alerts.al3Sub,
+      ago: t.dashboard.alerts.al3Ago,
+    };
+  };
+
   const SidebarContent = (
     <div className="flex flex-col h-full bg-white border-r border-slate-200/75 w-[224px] shrink-0 select-none">
       {/* Brand Logo */}
@@ -243,7 +279,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           type="button"
           onClick={() => setMobileMenuOpen(false)}
           className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
-          aria-label="Close navigation"
+          aria-label={t.shell.closeMenuAria}
         >
           <X className="w-4 h-4" />
         </button>
@@ -251,11 +287,12 @@ export const AppShell: React.FC<AppShellProps> = ({
 
       {/* Main Navigation Links matching image_1141a09c.png */}
       <nav className="flex-1 space-y-1.5" aria-label="Workspace navigation">
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const isActive = currentRoute === item.id;
+        {NAV_ORDER.map((id) => {
+          const Icon = NAV_ICONS[id];
+          const label = t.shell.nav[id];
+          const isActive = currentRoute === id;
           return (
-            <div key={item.id} className="relative px-3.5">
+            <div key={id} className="relative px-3.5">
               {/* Functional left-edge active highlight bar matching screenshot */}
               {isActive && (
                 <span
@@ -266,7 +303,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  onNavigate(item.id);
+                  onNavigate(id);
                   setMobileMenuOpen(false);
                 }}
                 aria-current={isActive ? 'page' : undefined}
@@ -282,7 +319,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                       isActive ? 'text-white' : 'text-slate-600'
                     }`}
                   />
-                  <span>{item.label}</span>
+                  <span>{label}</span>
                 </span>
               </button>
             </div>
@@ -301,7 +338,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-[13.5px] font-medium text-slate-600 hover:bg-slate-100/85 hover:text-slate-900 transition-colors cursor-pointer"
         >
           <Settings className="w-[18px] h-[18px] text-slate-600" />
-          <span>Settings</span>
+          <span>{t.shell.settings}</span>
         </button>
         <button
           type="button"
@@ -309,7 +346,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-[13.5px] font-medium text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
         >
           <LogOut className="w-[18px] h-[18px]" />
-          <span>Logout</span>
+          <span>{t.shell.logout}</span>
         </button>
       </div>
     </div>
@@ -340,7 +377,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-white cursor-pointer shrink-0"
-              aria-label="Open navigation menu"
+              aria-label={t.shell.openMenuAria}
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -373,8 +410,8 @@ export const AppShell: React.FC<AppShellProps> = ({
                     searchInputRef.current?.blur();
                   }
                 }}
-                placeholder="Search anything..."
-                aria-label="Search across IMARI modules"
+                placeholder={t.shell.searchPlaceholder}
+                aria-label={t.shell.searchAria}
                 className="w-full h-10 pl-10 pr-8 rounded-xl bg-white border border-slate-200/75 shadow-[0_2px_8px_rgba(15,23,42,0.06)] text-xs sm:text-[13px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#0E7A3A] focus:ring-2 focus:ring-emerald-600/10 transition-all"
               />
               {searchQuery.trim().length > 0 && (
@@ -385,7 +422,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     setSearchQuery('');
                   }}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-slate-600 cursor-pointer"
-                  aria-label="Clear search"
+                  aria-label={t.shell.clearSearchAria}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -394,7 +431,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               {searchFocused && searchQuery.trim().length > 0 && (
                 <div
                   role="listbox"
-                  aria-label="Search suggestions"
+                  aria-label={t.shell.searchAria}
                   className="absolute left-0 right-0 top-12 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-30 max-h-80 overflow-y-auto"
                 >
                   {searchResults.length > 0 ? (
@@ -422,7 +459,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     ))
                   ) : (
                     <div className="px-3.5 py-2.5 text-xs text-slate-500">
-                      No matching modules for &ldquo;{searchQuery}&rdquo;
+                      {formatMsg(t.shell.searchEmptyTemplate, { query: searchQuery })}
                     </div>
                   )}
                 </div>
@@ -430,11 +467,13 @@ export const AppShell: React.FC<AppShellProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+            <LanguageSelector variant="light" />
+
             {/* System online indicator */}
             <div className="hidden sm:flex items-center gap-2 text-xs font-medium text-slate-700">
               <span className="w-2 h-2 rounded-full bg-[#0E7A3A]" aria-hidden="true" />
-              <span className="whitespace-nowrap">System online</span>
+              <span className="whitespace-nowrap">{t.shell.systemOnline}</span>
             </div>
 
             {/* Notifications popover */}
@@ -446,7 +485,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   setProfileOpen(false);
                 }}
                 className="relative p-2 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-                aria-label="Notifications"
+                aria-label={t.shell.notificationsTitle}
               >
                 <Bell className="w-[18px] h-[18px]" />
                 {activeAlertCount > 0 && (
@@ -457,7 +496,9 @@ export const AppShell: React.FC<AppShellProps> = ({
               {notifOpen && (
                 <div className="absolute right-0 mt-2 w-72 rounded-xl bg-white border border-slate-200 shadow-lg p-3 z-30">
                   <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
-                    <span className="text-xs font-bold text-slate-800">Notifications</span>
+                    <span className="text-xs font-bold text-slate-800">
+                      {t.shell.notificationsTitle}
+                    </span>
                     <button
                       type="button"
                       onClick={() => {
@@ -466,18 +507,21 @@ export const AppShell: React.FC<AppShellProps> = ({
                       }}
                       className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
                     >
-                      View all
+                      {t.common.viewAll}
                     </button>
                   </div>
                   <div className="space-y-2">
-                    {DASHBOARD_ALERTS.map((a) => (
-                      <div key={a.id} className="text-xs p-2 rounded-lg bg-slate-50/80">
-                        <div className="font-semibold text-slate-800">{a.title}</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
-                          {a.subtitle} &middot; {a.ago}
+                    {DASHBOARD_ALERTS.map((a) => {
+                      const info = translatedAlertText(a.id);
+                      return (
+                        <div key={a.id} className="text-xs p-2 rounded-lg bg-slate-50/80">
+                          <div className="font-semibold text-slate-800">{info.title}</div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            {info.subtitle} &middot; {info.ago}
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -492,7 +536,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   setNotifOpen(false);
                 }}
                 className="flex items-center gap-2 p-1 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
-                aria-label="Account menu"
+                aria-label={user.name}
               >
                 <img
                   src={user.avatarUrl}
@@ -535,7 +579,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     className="w-full flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#0E7A3A] hover:bg-emerald-50/70 cursor-pointer"
                   >
                     <UserIcon className="w-3.5 h-3.5" />
-                    <span>View / Edit Profile</span>
+                    <span>{t.shell.viewEditProfile}</span>
                   </button>
 
                   <button
@@ -546,7 +590,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     }}
                     className="w-full flex items-center justify-between px-3.5 py-2 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer"
                   >
-                    <span>Public Landing Page</span>
+                    <span>{t.shell.publicLandingPage}</span>
                     <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
                   </button>
                   <button
@@ -557,7 +601,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     }}
                     className="w-full text-left px-3.5 py-2 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer"
                   >
-                    System Settings
+                    {t.shell.systemSettings}
                   </button>
                   <button
                     type="button"
@@ -567,7 +611,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     }}
                     className="w-full text-left px-3.5 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 cursor-pointer"
                   >
-                    Sign Out
+                    {t.shell.signOut}
                   </button>
                 </div>
               )}

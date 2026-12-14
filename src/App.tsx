@@ -4,6 +4,7 @@ import { CinematicIntro } from './components/CinematicIntro';
 import { ProfileModal } from './components/ProfileModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ASSETS, INITIAL_ALERTS_TABLE } from './data/imariData';
+import { formatMsg, useLanguage } from './i18n/LanguageContext';
 import { AlertsPage } from './pages/AlertsPage';
 import { AuthPage } from './pages/AuthPage';
 import { CompostPage } from './pages/CompostPage';
@@ -49,15 +50,6 @@ const PROTECTED_ROUTES: AppRoute[] = [
   'alerts',
 ];
 
-const ROUTE_LABELS: Partial<Record<AppRoute, string>> = {
-  dashboard: 'Dashboard',
-  conveyor: 'Conveyor Sorting',
-  compost: 'Composting System',
-  monitor: 'Live Monitor',
-  reports: 'System Reports',
-  alerts: 'System Alerts',
-};
-
 const DEFAULT_USER: UserProfile = {
   name: 'Amina Uwase',
   email: 'amina.uwase@imari.rw',
@@ -88,6 +80,7 @@ function loadSavedUser(sessionEmail?: string): UserProfile {
 }
 
 export default function App() {
+  const { t } = useLanguage();
   const initialSession = getValidSession();
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => Boolean(initialSession));
   const [companyRegistration, setCompanyRegistration] = useState<CompanyRegistration | null>(() =>
@@ -100,11 +93,11 @@ export default function App() {
     return raw && PROTECTED_ROUTES.includes(raw) ? raw : null;
   });
 
-  const [authRedirectNotice, setAuthRedirectNotice] = useState<string | null>(() => {
+  const [authRedirectRoute, setAuthRedirectRoute] = useState<AppRoute | null>(() => {
     if (initialSession) return null;
     const raw = readRawHashRoute();
     if (raw && PROTECTED_ROUTES.includes(raw)) {
-      return `Please sign in to access ${ROUTE_LABELS[raw] || 'that page'}.`;
+      return raw;
     }
     return null;
   });
@@ -148,7 +141,7 @@ export default function App() {
 
       if (!isAuthenticated && PROTECTED_ROUTES.includes(requested)) {
         setPendingProtectedRoute(requested);
-        setAuthRedirectNotice(`Authentication required to view ${ROUTE_LABELS[requested] || 'this workspace'}.`);
+        setAuthRedirectRoute(requested);
         setRoute('login');
         window.location.hash = '#/login';
         return;
@@ -170,7 +163,7 @@ export default function App() {
   const navigate = (nextRoute: AppRoute) => {
     if (!isAuthenticated && PROTECTED_ROUTES.includes(nextRoute)) {
       setPendingProtectedRoute(nextRoute);
-      setAuthRedirectNotice(`Please log in to access ${ROUTE_LABELS[nextRoute] || 'that page'}.`);
+      setAuthRedirectRoute(nextRoute);
       setRoute('login');
       window.location.hash = '#/login';
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -178,7 +171,7 @@ export default function App() {
     }
 
     if (nextRoute !== 'login' && nextRoute !== 'signup') {
-      setAuthRedirectNotice(null);
+      setAuthRedirectRoute(null);
     }
 
     setRoute(nextRoute);
@@ -211,7 +204,7 @@ export default function App() {
   const finishAuthNavigation = (authenticatedUser: UserProfile) => {
     setUser(authenticatedUser);
     setIsAuthenticated(true);
-    setAuthRedirectNotice(null);
+    setAuthRedirectRoute(null);
     const destination =
       pendingProtectedRoute && PROTECTED_ROUTES.includes(pendingProtectedRoute)
         ? pendingProtectedRoute
@@ -257,7 +250,7 @@ export default function App() {
     clearSession();
     setIsAuthenticated(false);
     setPendingProtectedRoute(null);
-    setAuthRedirectNotice(null);
+    setAuthRedirectRoute(null);
     setSettingsOpen(false);
     setProfileOpen(false);
     setRoute('login');
@@ -302,6 +295,20 @@ export default function App() {
       />
     );
   }
+
+  const routeLabels: Partial<Record<AppRoute, string>> = {
+    dashboard: t.shell.nav.dashboard,
+    conveyor: t.shell.nav.conveyor,
+    compost: t.shell.nav.compost,
+    monitor: t.shell.nav.monitor,
+    reports: t.shell.nav.reports,
+    alerts: t.shell.nav.alerts,
+  };
+  const authRedirectNotice = authRedirectRoute
+    ? formatMsg(t.auth.redirectRequiredTemplate, {
+        route: routeLabels[authRedirectRoute] || t.shell.nav.dashboard,
+      })
+    : null;
 
   // Login & Sign Up Pages (strictly block protected workspace unless authenticated)
   if (route === 'login' || route === 'signup' || !isAuthenticated) {

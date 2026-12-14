@@ -11,6 +11,9 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { ImariLogo } from '../components/ImariLogo';
+import { LanguageSelector } from '../components/LanguageSelector';
+import { useLanguage } from '../i18n/LanguageContext';
+import { TranslationSchema } from '../i18n/types';
 import { AppRoute, CompanyRegistration } from '../types';
 import { AuthResult } from '../services/authService';
 
@@ -25,6 +28,8 @@ interface AuthPageProps {
   companyRegistration?: CompanyRegistration | null;
 }
 
+type AuthErrorKey = keyof TranslationSchema['auth']['errors'];
+
 export const AuthPage: React.FC<AuthPageProps> = ({
   mode,
   onSwitchMode,
@@ -35,6 +40,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   authRedirectNotice,
   companyRegistration,
 }) => {
+  const { t } = useLanguage();
   const isLogin = mode === 'login';
 
   const [fullName, setFullName] = useState('');
@@ -46,33 +52,41 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  const [forgotMsg, setForgotMsg] = useState('');
+  const [errorKey, setErrorKey] = useState<AuthErrorKey | null>(null);
+  const [fallbackError, setFallbackError] = useState('');
+  const [forgotSent, setForgotSent] = useState(false);
+
+  const error = errorKey ? t.auth.errors[errorKey] : fallbackError;
+
+  const clearErrors = () => {
+    setErrorKey(null);
+    setFallbackError('');
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
-    setError('');
-    setForgotMsg('');
+    clearErrors();
+    setForgotSent(false);
 
     if (!isLogin && fullName.trim().length < 2) {
-      setError('Please enter your full name (at least 2 characters).');
+      setErrorKey('nameRequired');
       return;
     }
     if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setError('Please enter a valid email address.');
+      setErrorKey('invalidEmail');
       return;
     }
     if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+      setErrorKey('passwordMin');
       return;
     }
     if (!isLogin && password !== confirmPassword) {
-      setError('Passwords do not match.');
+      setErrorKey('passwordsMismatch');
       return;
     }
     if (!isLogin && !agreeTerms) {
-      setError('Please agree to the Terms of Service and Privacy Policy.');
+      setErrorKey('agreeTerms');
       return;
     }
 
@@ -83,7 +97,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         : await onSignUp({ name: fullName.trim(), email: email.trim(), password });
 
       if (!result.ok) {
-        setError(result.error || 'Authentication failed. Please check your credentials.');
+        if (result.errorCode && result.errorCode in t.auth.errors) {
+          setErrorKey(result.errorCode);
+        } else if (result.error) {
+          setFallbackError(result.error);
+        } else {
+          setErrorKey('genericFailed');
+        }
       }
     } finally {
       setSubmitting(false);
@@ -92,12 +112,18 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
   const handleGoogleDemo = async () => {
     if (submitting) return;
-    setError('');
+    clearErrors();
     setSubmitting(true);
     try {
       const result = await onGoogleAuth();
       if (!result.ok) {
-        setError(result.error || 'Google authentication failed.');
+        if (result.errorCode && result.errorCode in t.auth.errors) {
+          setErrorKey(result.errorCode);
+        } else if (result.error) {
+          setFallbackError(result.error);
+        } else {
+          setErrorKey('googleFailed');
+        }
       }
     } finally {
       setSubmitting(false);
@@ -206,16 +232,17 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           <path d="M120 0 H0 C132 185 132 615 8 800 H120 Z" fill="currentColor" />
         </svg>
 
-        {/* Top discreet Back to Home link */}
-        <div className="relative z-10 flex items-center justify-between">
+        {/* Top discreet Back to Home link + Language Selector */}
+        <div className="relative z-20 flex items-center justify-between gap-3 lg:pr-20">
           <button
             type="button"
             onClick={() => onNavigate('landing')}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-100/80 hover:text-white transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Home</span>
+            <span>{t.auth.backToHome}</span>
           </button>
+          <LanguageSelector variant="glass" />
         </div>
 
         {/* Main Centered Large Logo + Typography + Icons Block */}
@@ -226,17 +253,17 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 type="button"
                 onClick={() => onNavigate('landing')}
                 className="block cursor-pointer focus:outline-none text-left"
-                aria-label="IMARI Home"
+                aria-label="IMARI"
               >
                 <ImariLogo variant="auth-dark-bg" size="lg" />
               </button>
 
-              <h1 className="text-4xl sm:text-[46px] xl:text-[52px] font-extrabold leading-[1.08] tracking-tight whitespace-nowrap">
-                Welcome <span className="text-[#5CE686]">Back!</span>
+              <h1 className="text-4xl sm:text-[42px] xl:text-[48px] font-extrabold leading-[1.08] tracking-tight">
+                {t.auth.welcomeWord} <span className="text-[#5CE686]">{t.auth.backWord}</span>
               </h1>
 
               <p className="text-base sm:text-[18.5px] text-white/90 leading-[1.55] max-w-[330px] font-normal">
-                Log in to continue managing your waste system.
+                {t.auth.loginHeroSub}
               </p>
 
               <div className="pt-2">
@@ -249,23 +276,23 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 type="button"
                 onClick={() => onNavigate('landing')}
                 className="block cursor-pointer focus:outline-none text-left"
-                aria-label="IMARI Home"
+                aria-label="IMARI"
               >
                 <ImariLogo variant="auth-dark-bg" size="lg" />
               </button>
 
               <div className="space-y-3.5">
                 <h1 className="text-3xl sm:text-[38px] xl:text-[42px] font-extrabold leading-[1.12] tracking-tight">
-                  Join IMARI <br />
-                  <span className="sm:whitespace-nowrap">
-                    for a{' '}
+                  {t.auth.signupHeroLine1} <br />
+                  <span>
+                    {t.auth.signupHeroPrefix}{' '}
                     <span className="text-[#6EE787] drop-shadow-[0_0_16px_rgba(110,231,135,0.28)]">
-                      Greener Rwanda
+                      {t.auth.signupHeroHighlight}
                     </span>
                   </span>
                 </h1>
                 <p className="text-base sm:text-[18px] text-white/90 leading-relaxed max-w-[320px]">
-                  Be part of a cleaner, greener Rwanda.
+                  {t.auth.signupHeroSub}
                 </p>
                 <div className="pt-1.5">
                   <div className="w-24 h-[2.5px] bg-white/85 rounded-full" />
@@ -276,8 +303,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 <div className="flex flex-col items-center text-center px-2 border-r border-white/25 space-y-2.5">
                   <Recycle className="w-8 h-8 text-[#4ADE80]" strokeWidth={2} />
                   <div className="text-[13px] font-medium text-white/95 leading-snug">
-                    Reduce <br />
-                    Waste
+                    {t.auth.pillarReduceLine1} <br />
+                    {t.auth.pillarReduceLine2}
                   </div>
                 </div>
                 <div className="flex flex-col items-center text-center px-2 border-r border-white/25 space-y-2.5">
@@ -298,15 +325,15 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     />
                   </svg>
                   <div className="text-[13px] font-medium text-white/95 leading-snug">
-                    Recover <br />
-                    Organic Matter
+                    {t.auth.pillarRecoverLine1} <br />
+                    {t.auth.pillarRecoverLine2}
                   </div>
                 </div>
                 <div className="flex flex-col items-center text-center px-2 space-y-2.5">
                   <RefreshCw className="w-8 h-8 text-[#4ADE80]" strokeWidth={2} />
                   <div className="text-[13px] font-medium text-white/95 leading-snug">
-                    Build a <br />
-                    Circular Rwanda
+                    {t.auth.pillarCircularLine1} <br />
+                    {t.auth.pillarCircularLine2}
                   </div>
                 </div>
               </div>
@@ -325,8 +352,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             <button
               type="button"
               onClick={() => {
-                setError('');
-                setForgotMsg('');
+                clearErrors();
+                setForgotSent(false);
                 setPassword('');
                 setConfirmPassword('');
                 onSwitchMode('login');
@@ -337,13 +364,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   : 'border-transparent text-slate-400 hover:text-slate-700'
               }`}
             >
-              Login
+              {t.auth.tabLogin}
             </button>
             <button
               type="button"
               onClick={() => {
-                setError('');
-                setForgotMsg('');
+                clearErrors();
+                setForgotSent(false);
                 setEmail('');
                 setPassword('');
                 setConfirmPassword('');
@@ -355,18 +382,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   : 'border-transparent text-slate-400 hover:text-slate-700'
               }`}
             >
-              Sign Up
+              {t.auth.tabSignup}
             </button>
           </div>
 
           <div className="mb-5">
             <h2 className="text-2xl font-extrabold text-slate-900">
-              {isLogin ? 'Login to IMARI' : 'Create Your Account'}
+              {isLogin ? t.auth.loginHeading : t.auth.signupHeading}
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              {isLogin
-                ? 'Enter your details to access your account.'
-                : 'Join IMARI and be part of a cleaner, greener Rwanda.'}
+              {isLogin ? t.auth.loginSubheading : t.auth.signupSubheading}
             </p>
           </div>
 
@@ -381,7 +406,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
           {!isLogin && companyRegistration?.worksInCompany && companyRegistration.companyName && (
             <div className="mb-4 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs text-emerald-900">
-              Registering organization: <span className="font-bold">{companyRegistration.companyName}</span>
+              {t.auth.registeringOrgPrefix}{' '}
+              <span className="font-bold">{companyRegistration.companyName}</span>
             </div>
           )}
 
@@ -391,7 +417,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 <User className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
-                  placeholder="Full Name"
+                  placeholder={t.auth.fullNamePlaceholder}
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   className="w-full h-11.5 pl-11 pr-4 rounded-full border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#15803D]"
@@ -403,7 +429,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               <Mail className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="email"
-                placeholder={isLogin ? 'Email address' : 'Email Address'}
+                placeholder={t.auth.emailPlaceholder}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full h-11.5 pl-11 pr-4 rounded-full border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#15803D]"
@@ -414,7 +440,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               <Lock className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type={showPassword ? 'text' : 'password'}
-                placeholder="Password"
+                placeholder={t.auth.passwordPlaceholder}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full h-11.5 pl-11 pr-11 rounded-full border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#15803D]"
@@ -423,7 +449,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 type="button"
                 onClick={() => setShowPassword((p) => !p)}
                 className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-label={t.auth.passwordPlaceholder}
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -434,7 +460,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 <Lock className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type={showConfirm ? 'text' : 'password'}
-                  placeholder="Confirm Password"
+                  placeholder={t.auth.confirmPasswordPlaceholder}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   className="w-full h-11.5 pl-11 pr-11 rounded-full border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#15803D]"
@@ -443,7 +469,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   type="button"
                   onClick={() => setShowConfirm((p) => !p)}
                   className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                  aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
+                  aria-label={t.auth.confirmPasswordPlaceholder}
                 >
                   {showConfirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -451,7 +477,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             )}
 
             {isLogin ? (
-              <div className="flex items-center justify-between text-xs pt-0.5">
+              <div className="flex items-center justify-between text-xs pt-0.5 gap-2">
                 <label className="inline-flex items-center gap-2 text-slate-600 cursor-pointer">
                   <input
                     type="checkbox"
@@ -459,32 +485,33 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     onChange={(e) => setRememberMe(e.target.checked)}
                     className="w-4 h-4 rounded accent-[#15803D] cursor-pointer"
                   />
-                  <span>Remember me</span>
+                  <span>{t.auth.rememberMe}</span>
                 </label>
                 <button
                   type="button"
-                  onClick={() =>
-                    setForgotMsg(
-                      'Password reset instructions sent to your email if an account exists.'
-                    )
-                  }
-                  className="font-semibold text-[#15803D] hover:underline cursor-pointer"
+                  onClick={() => setForgotSent(true)}
+                  className="font-semibold text-[#15803D] hover:underline cursor-pointer text-right"
                 >
-                  Forgot password?
+                  {t.auth.forgotPassword}
                 </button>
               </div>
             ) : (
-              <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer pt-0.5">
+              <label className="flex items-start gap-2 text-xs text-slate-600 cursor-pointer pt-0.5 leading-snug">
                 <input
                   type="checkbox"
                   checked={agreeTerms}
                   onChange={(e) => setAgreeTerms(e.target.checked)}
-                  className="w-4 h-4 rounded accent-[#15803D] cursor-pointer"
+                  className="w-4 h-4 mt-0.5 rounded accent-[#15803D] cursor-pointer shrink-0"
                 />
                 <span>
-                  I agree to the{' '}
-                  <span className="text-[#15803D] font-medium underline">Terms of Service</span>{' '}
-                  and <span className="text-[#15803D] font-medium underline">Privacy Policy</span>
+                  {t.auth.agreePrefix}{' '}
+                  <span className="text-[#15803D] font-medium underline">
+                    {t.auth.termsOfService}
+                  </span>{' '}
+                  {t.auth.agreeAnd}{' '}
+                  <span className="text-[#15803D] font-medium underline">
+                    {t.auth.privacyPolicy}
+                  </span>
                 </span>
               </label>
             )}
@@ -494,9 +521,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 {error}
               </div>
             )}
-            {forgotMsg && (
+            {forgotSent && (
               <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs font-medium text-emerald-800">
-                {forgotMsg}
+                {t.auth.forgotPasswordSent}
               </div>
             )}
 
@@ -508,11 +535,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               <span>
                 {submitting
                   ? isLogin
-                    ? 'Signing In...'
-                    : 'Creating Account...'
+                    ? t.auth.submitLoggingIn
+                    : t.auth.submitCreating
                   : isLogin
-                  ? 'Log In'
-                  : 'Create Account'}
+                  ? t.auth.submitLogin
+                  : t.auth.submitSignup}
               </span>
               <ArrowRight className="w-4 h-4" />
             </button>
@@ -521,7 +548,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           {isLogin && (
             <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-slate-50 border border-slate-200/75 px-3 py-2 text-[11px] text-slate-600">
               <span className="truncate">
-                Demo: <span className="font-semibold text-slate-800">amina.uwase@imari.rw</span> /{' '}
+                {t.auth.demoLabel}{' '}
+                <span className="font-semibold text-slate-800">amina.uwase@imari.rw</span> /{' '}
                 <span className="font-semibold text-slate-800">Imari@2026</span>
               </span>
               <button
@@ -529,18 +557,18 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 onClick={() => {
                   setEmail('amina.uwase@imari.rw');
                   setPassword('Imari@2026');
-                  setError('');
+                  clearErrors();
                 }}
                 className="shrink-0 font-semibold text-[#15803D] hover:underline cursor-pointer"
               >
-                Use Demo
+                {t.auth.useDemoBtn}
               </button>
             </div>
           )}
 
           <div className="flex items-center gap-3 my-5">
             <div className="flex-1 h-px bg-slate-200" />
-            <span className="text-xs text-slate-400">or</span>
+            <span className="text-xs text-slate-400">{t.auth.orDivider}</span>
             <div className="flex-1 h-px bg-slate-200" />
           </div>
 
@@ -568,17 +596,17 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
               />
             </svg>
-            <span>{isLogin ? 'Continue with Google' : 'Sign up with Google'}</span>
+            <span>{isLogin ? t.auth.continueGoogle : t.auth.signupGoogle}</span>
           </button>
 
           <p className="text-center text-xs text-slate-500 mt-6">
-            {isLogin ? "Don't have an account? " : 'Already have an account? '}
+            {isLogin ? `${t.auth.noAccountPrompt} ` : `${t.auth.hasAccountPrompt} `}
             <button
               type="button"
               onClick={() => onSwitchMode(isLogin ? 'signup' : 'login')}
               className="font-semibold text-[#15803D] hover:underline cursor-pointer"
             >
-              {isLogin ? 'Sign up' : 'Login'}
+              {isLogin ? t.auth.switchToSignup : t.auth.switchToLogin}
             </button>
           </p>
         </div>

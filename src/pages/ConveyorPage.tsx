@@ -21,18 +21,76 @@ import {
 import { DonutChart } from '../components/Charts';
 import { ConveyorIcon } from '../components/ImariIcons';
 import { INITIAL_CONVEYOR_EVENTS, INITIAL_SORTING_ARMS } from '../data/imariData';
+import { formatMsg, useLanguage } from '../i18n/LanguageContext';
 import { AppRoute, ConveyorEventItem, SortingArmItem, SystemRunState } from '../types';
 
 interface ConveyorPageProps {
   onNavigate: (route: AppRoute) => void;
 }
 
+type ControlAction = 'start' | 'pause' | 'stop' | 'reset';
+
+interface LocalizedConveyorEvent extends ConveyorEventItem {
+  actionKind?: ControlAction;
+  targetArmIds?: string[];
+}
+
+type FeedbackState =
+  | { kind: 'noneSelected' }
+  | { kind: ControlAction; armIds: string[] }
+  | null;
+
+type LastUpdatedState =
+  | { kind: 'initial' }
+  | { kind: 'time'; time: string };
+
 export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
+  const { t } = useLanguage();
   const [arms, setArms] = useState<SortingArmItem[]>(INITIAL_SORTING_ARMS);
   const [selectedArmIds, setSelectedArmIds] = useState<string[]>(['arm-1']);
-  const [events, setEvents] = useState<ConveyorEventItem[]>(INITIAL_CONVEYOR_EVENTS);
-  const [lastUpdated, setLastUpdated] = useState('Tue, 10 Jun 2025 · 10:42 AM');
-  const [controlFeedback, setControlFeedback] = useState<string | null>(null);
+  const [events, setEvents] = useState<LocalizedConveyorEvent[]>(INITIAL_CONVEYOR_EVENTS);
+  const [lastUpdatedState, setLastUpdatedState] = useState<LastUpdatedState>({ kind: 'initial' });
+  const [feedbackState, setFeedbackState] = useState<FeedbackState>(null);
+
+  const armNameForId = (armId: string, fallback: string) => {
+    if (armId === 'arm-1') return t.conveyor.armNames.arm1;
+    if (armId === 'arm-2') return t.conveyor.armNames.arm2;
+    if (armId === 'arm-3') return t.conveyor.armNames.arm3;
+    return fallback;
+  };
+
+  const armTitleForCategory = (category: SortingArmItem['category'], fallback: string) => {
+    if (category === 'Organic') return t.conveyor.armTitles.organic;
+    if (category === 'Plastic') return t.conveyor.armTitles.plastic;
+    if (category === 'Metal') return t.conveyor.armTitles.metal;
+    return fallback;
+  };
+
+  const categoryLabel = (category: SortingArmItem['category']) => {
+    if (category === 'Organic') return t.common.organic;
+    if (category === 'Plastic') return t.common.plastic;
+    return t.common.metal;
+  };
+
+  const armStatusLabel = (status: SortingArmItem['status']) => {
+    if (status === 'Active') return t.common.active;
+    if (status === 'Paused') return t.common.paused;
+    return t.common.stopped;
+  };
+
+  const runStateLabel = (state: SystemRunState) => {
+    if (state === 'Running') return t.common.running;
+    if (state === 'Paused') return t.common.paused;
+    return t.common.stopped;
+  };
+
+  const severityLabel = (sev: ConveyorEventItem['severity']) => {
+    if (sev === 'Normal') return t.common.normal;
+    if (sev === 'Info') return t.common.info;
+    if (sev === 'Success') return t.common.success;
+    if (sev === 'Warning') return t.common.warning;
+    return t.common.critical;
+  };
 
   const activeArmCount = useMemo(
     () => arms.filter((a) => a.status === 'Active').length,
@@ -53,9 +111,22 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
   }, [activeArmCount]);
 
   const selectedNames = useMemo(
-    () => arms.filter((a) => selectedArmIds.includes(a.id)).map((a) => a.name),
-    [arms, selectedArmIds]
+    () =>
+      arms
+        .filter((a) => selectedArmIds.includes(a.id))
+        .map((a) => armNameForId(a.id, a.name)),
+    [arms, selectedArmIds, t]
   );
+
+  const formatTargetFromIds = (armIds: string[]) => {
+    if (armIds.length === arms.length) {
+      return formatMsg(t.conveyor.armsCountTemplate, { count: arms.length });
+    }
+    return arms
+      .filter((a) => armIds.includes(a.id))
+      .map((a) => armNameForId(a.id, a.name))
+      .join(', ');
+  };
 
   const toggleArmSelection = (armId: string) => {
     setSelectedArmIds((prev) =>
@@ -67,6 +138,8 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
   const clearArmSelection = () => setSelectedArmIds([]);
 
   const pushEvent = (
+    actionKind: ControlAction,
+    targetArmIds: string[],
     title: string,
     description: string,
     severity: ConveyorEventItem['severity']
@@ -74,58 +147,140 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
     const nowLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     setEvents((prev) => [
       {
-        id: `ce-${Date.now()}`,
+        id: `ce-dyn-${Date.now()}`,
         title,
         description,
         time: nowLabel,
         severity,
+        actionKind,
+        targetArmIds: [...targetArmIds],
       },
       ...prev.slice(0, 4),
     ]);
-    setLastUpdated(`Updated ${nowLabel} (Simulated)`);
+    setLastUpdatedState({ kind: 'time', time: nowLabel });
   };
 
-  const handleControl = (action: 'start' | 'pause' | 'stop' | 'reset') => {
+  const handleControl = (action: ControlAction) => {
     if (selectedArmIds.length === 0) {
-      setControlFeedback('Select at least one sorting arm before issuing a command.');
+      setFeedbackState({ kind: 'noneSelected' });
       return;
     }
 
-    const targetLabel =
-      selectedArmIds.length === arms.length
-        ? 'All 3 arms'
-        : selectedNames.join(', ');
+    const targetIds = [...selectedArmIds];
+    const targetLabel = formatTargetFromIds(targetIds);
 
     if (action === 'start') {
       setArms((prev) =>
-        prev.map((a) => (selectedArmIds.includes(a.id) ? { ...a, status: 'Active' } : a))
+        prev.map((a) => (targetIds.includes(a.id) ? { ...a, status: 'Active' } : a))
       );
-      setControlFeedback(`Simulated command: Started ${targetLabel}. Unselected arms unchanged.`);
-      pushEvent(`Started ${targetLabel}`, 'Selected sorting arm(s) resumed operation', 'Success');
+      setFeedbackState({ kind: 'start', armIds: targetIds });
+      pushEvent(
+        'start',
+        targetIds,
+        formatMsg(t.conveyor.evStartedTitleTemplate, { target: targetLabel }),
+        t.conveyor.evStartedDesc,
+        'Success'
+      );
     } else if (action === 'pause') {
       setArms((prev) =>
-        prev.map((a) => (selectedArmIds.includes(a.id) ? { ...a, status: 'Paused' } : a))
+        prev.map((a) => (targetIds.includes(a.id) ? { ...a, status: 'Paused' } : a))
       );
-      setControlFeedback(`Simulated command: Paused ${targetLabel}. Unselected arms unchanged.`);
-      pushEvent(`Paused ${targetLabel}`, 'Operator paused selected sorting arm(s)', 'Info');
+      setFeedbackState({ kind: 'pause', armIds: targetIds });
+      pushEvent(
+        'pause',
+        targetIds,
+        formatMsg(t.conveyor.evPausedTitleTemplate, { target: targetLabel }),
+        t.conveyor.evPausedDesc,
+        'Info'
+      );
     } else if (action === 'stop') {
       setArms((prev) =>
-        prev.map((a) => (selectedArmIds.includes(a.id) ? { ...a, status: 'Stopped' } : a))
+        prev.map((a) => (targetIds.includes(a.id) ? { ...a, status: 'Stopped' } : a))
       );
-      setControlFeedback(`Simulated command: Stopped ${targetLabel}. Unselected arms unchanged.`);
-      pushEvent(`Stopped ${targetLabel}`, 'Selected sorting arm(s) halted by operator', 'Warning');
+      setFeedbackState({ kind: 'stop', armIds: targetIds });
+      pushEvent(
+        'stop',
+        targetIds,
+        formatMsg(t.conveyor.evStoppedTitleTemplate, { target: targetLabel }),
+        t.conveyor.evStoppedDesc,
+        'Warning'
+      );
     } else {
       setArms((prev) =>
         prev.map((a) => {
-          if (!selectedArmIds.includes(a.id)) return a;
+          if (!targetIds.includes(a.id)) return a;
           const baseline = INITIAL_SORTING_ARMS.find((init) => init.id === a.id);
           return baseline ? { ...baseline } : { ...a, status: 'Active' };
         })
       );
-      setControlFeedback(`Simulated command: Reset ${targetLabel} to baseline active state.`);
-      pushEvent(`Reset ${targetLabel}`, 'Selected arm(s) restored to baseline state', 'Info');
+      setFeedbackState({ kind: 'reset', armIds: targetIds });
+      pushEvent(
+        'reset',
+        targetIds,
+        formatMsg(t.conveyor.evResetTitleTemplate, { target: targetLabel }),
+        t.conveyor.evResetDesc,
+        'Info'
+      );
     }
   };
+
+  const resolveEventCopy = (ev: LocalizedConveyorEvent) => {
+    if (ev.actionKind && ev.targetArmIds) {
+      const target = formatTargetFromIds(ev.targetArmIds);
+      if (ev.actionKind === 'start') {
+        return {
+          title: formatMsg(t.conveyor.evStartedTitleTemplate, { target }),
+          description: t.conveyor.evStartedDesc,
+        };
+      }
+      if (ev.actionKind === 'pause') {
+        return {
+          title: formatMsg(t.conveyor.evPausedTitleTemplate, { target }),
+          description: t.conveyor.evPausedDesc,
+        };
+      }
+      if (ev.actionKind === 'stop') {
+        return {
+          title: formatMsg(t.conveyor.evStoppedTitleTemplate, { target }),
+          description: t.conveyor.evStoppedDesc,
+        };
+      }
+      return {
+        title: formatMsg(t.conveyor.evResetTitleTemplate, { target }),
+        description: t.conveyor.evResetDesc,
+      };
+    }
+
+    switch (ev.id) {
+      case 'ce-1':
+        return { title: t.conveyor.initialEvents.ce1Title, description: t.conveyor.initialEvents.ce1Desc };
+      case 'ce-2':
+        return { title: t.conveyor.initialEvents.ce2Title, description: t.conveyor.initialEvents.ce2Desc };
+      case 'ce-3':
+        return { title: t.conveyor.initialEvents.ce3Title, description: t.conveyor.initialEvents.ce3Desc };
+      case 'ce-4':
+        return { title: t.conveyor.initialEvents.ce4Title, description: t.conveyor.initialEvents.ce4Desc };
+      case 'ce-5':
+        return { title: t.conveyor.initialEvents.ce5Title, description: t.conveyor.initialEvents.ce5Desc };
+      default:
+        return { title: ev.title, description: ev.description };
+    }
+  };
+
+  const controlFeedbackText = useMemo(() => {
+    if (!feedbackState) return t.conveyor.defaultFeedback;
+    if (feedbackState.kind === 'noneSelected') return t.conveyor.errSelectArm;
+    const target = formatTargetFromIds(feedbackState.armIds);
+    if (feedbackState.kind === 'start') return formatMsg(t.conveyor.fbStartedTemplate, { target });
+    if (feedbackState.kind === 'pause') return formatMsg(t.conveyor.fbPausedTemplate, { target });
+    if (feedbackState.kind === 'stop') return formatMsg(t.conveyor.fbStoppedTemplate, { target });
+    return formatMsg(t.conveyor.fbResetTemplate, { target });
+  }, [feedbackState, t]);
+
+  const lastUpdatedText =
+    lastUpdatedState.kind === 'initial'
+      ? t.conveyor.initialUpdated
+      : formatMsg(t.conveyor.updatedAtTemplate, { time: lastUpdatedState.time });
 
   const statusColorClass = (status: SortingArmItem['status']) => {
     if (status === 'Active') return 'text-emerald-700';
@@ -179,10 +334,10 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
         <div className="relative z-10 space-y-1.5">
           <div className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#0E7A3A] uppercase">
             <ConveyorIcon className="w-4 h-4 text-[#0E7A3A]" />
-            <span>Conveyor System</span>
+            <span>{t.conveyor.eyebrow}</span>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-extrabold text-slate-900">Automated Waste Sorting</h1>
+            <h1 className="text-2xl font-extrabold text-slate-900">{t.conveyor.title}</h1>
             <span
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
                 runState === 'Running'
@@ -201,20 +356,19 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
                     : 'bg-rose-600'
                 }`}
               />
-              {runState}
+              {runStateLabel(runState)}
             </span>
           </div>
           <p className="text-xs text-slate-600 max-w-2xl">
-            Monitors the movement of waste across the conveyor line and manages individual sorting
-            arms using intelligent sensors and selective controls.
+            {t.conveyor.subtitle}
           </p>
         </div>
 
         <div className="relative z-10 bg-white/95 rounded-xl border border-[#D7ECDD] px-4 py-2.5 flex items-center gap-3 shrink-0 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <Clock className="w-4 h-4 text-slate-400" />
           <div>
-            <div className="text-[10.5px] text-slate-400">Last updated</div>
-            <div className="text-xs font-semibold text-slate-800 tabular-nums">{lastUpdated}</div>
+            <div className="text-[10.5px] text-slate-400">{t.conveyor.lastUpdatedLabel}</div>
+            <div className="text-xs font-semibold text-slate-800 tabular-nums">{lastUpdatedText}</div>
           </div>
         </div>
       </section>
@@ -227,7 +381,7 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
               <ConveyorIcon className="w-[19px] h-[19px]" />
             </span>
             <div>
-              <div className="text-xs text-slate-500">Conveyor</div>
+              <div className="text-xs text-slate-500">{t.common.conveyor}</div>
               <div className="text-lg font-extrabold text-slate-900 tabular-nums mt-0.5">
                 {speed}
               </div>
@@ -241,7 +395,8 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
                       : 'bg-rose-500'
                   }`}
                 />
-                {runState} ({activeArmCount}/3 arms)
+                {runStateLabel(runState)}{' '}
+                {formatMsg(t.conveyor.armsFractionTemplate, { active: activeArmCount })}
               </div>
             </div>
           </div>
@@ -254,13 +409,13 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
               <Radio className="w-4 h-4" />
             </span>
             <div>
-              <div className="text-xs text-slate-500">Entry Sensor</div>
+              <div className="text-xs text-slate-500">{t.conveyor.entrySensor}</div>
               <div className="text-lg font-extrabold text-slate-900 mt-0.5">
-                {runState === 'Stopped' ? 'Standby' : 'Online'}
+                {runState === 'Stopped' ? t.common.standby : t.common.online}
               </div>
               <div className="text-[11px] font-medium text-emerald-700 flex items-center gap-1 mt-0.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                {runState === 'Stopped' ? 'Idle' : 'Detecting waste'}
+                {runState === 'Stopped' ? t.common.idle : t.conveyor.detectingWaste}
               </div>
             </div>
           </div>
@@ -273,16 +428,16 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
               <Cpu className="w-4 h-4" />
             </span>
             <div>
-              <div className="text-xs text-slate-500">Sorting Arms</div>
+              <div className="text-xs text-slate-500">{t.common.sortingArms}</div>
               <div className="text-lg font-extrabold text-slate-900 tabular-nums mt-0.5">
-                {arms.length} arms
+                {formatMsg(t.conveyor.armsCountTemplate, { count: arms.length })}
               </div>
               <div className="text-[10.5px] text-slate-500 space-y-0.5 mt-0.5">
                 {arms.map((arm) => (
                   <div key={arm.id} className="flex items-center justify-between gap-4">
-                    <span>{arm.name}</span>
+                    <span>{armNameForId(arm.id, arm.name)}</span>
                     <span className={`font-semibold ${statusColorClass(arm.status)}`}>
-                      {arm.status}
+                      {armStatusLabel(arm.status)}
                     </span>
                   </div>
                 ))}
@@ -298,10 +453,10 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
               <Target className="w-4 h-4" />
             </span>
             <div>
-              <div className="text-xs text-slate-500">Sorting Performance</div>
+              <div className="text-xs text-slate-500">{t.conveyor.sortingPerformance}</div>
               <div className="text-lg font-extrabold text-slate-900 tabular-nums mt-0.5">96%</div>
               <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
-                1,248 items processed
+                {formatMsg(t.conveyor.itemsProcessedTemplate, { count: '1,248' })}
               </div>
             </div>
           </div>
@@ -314,11 +469,11 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
         {/* Sorting Arms */}
         <section className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <Cpu className="w-4 h-4 text-[#0E7A3A]" />
-              <h2 className="text-sm font-bold text-slate-900">Sorting Arms</h2>
+              <h2 className="text-sm font-bold text-slate-900">{t.common.sortingArms}</h2>
               <span className="text-[11px] text-slate-500">
-                (Click an arm to select/deselect for control)
+                {t.conveyor.armHint}
               </span>
             </div>
             <div className="flex items-center gap-3">
@@ -327,14 +482,16 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
                 onClick={selectedArmIds.length === arms.length ? clearArmSelection : selectAllArms}
                 className="text-xs font-semibold text-slate-600 hover:text-[#0E7A3A] cursor-pointer"
               >
-                {selectedArmIds.length === arms.length ? 'Clear selection' : 'Select all arms'}
+                {selectedArmIds.length === arms.length
+                  ? t.conveyor.clearSelection
+                  : t.conveyor.selectAllArms}
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('monitor')}
                 className="inline-flex items-center gap-1 text-xs font-semibold text-[#0E7A3A] hover:underline cursor-pointer"
               >
-                <span>View details</span>
+                <span>{t.common.viewDetails}</span>
                 <ArrowRight className="w-3 h-3" />
               </button>
             </div>
@@ -394,8 +551,12 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
                         {arm.category === 'Metal' && <Wrench className="w-4 h-4" />}
                       </span>
                       <div>
-                        <div className="text-[11px] font-semibold text-slate-500">{arm.name}</div>
-                        <div className="text-sm font-bold text-slate-900">{arm.title}</div>
+                        <div className="text-[11px] font-semibold text-slate-500">
+                          {armNameForId(arm.id, arm.name)}
+                        </div>
+                        <div className="text-sm font-bold text-slate-900">
+                          {armTitleForCategory(arm.category, arm.title)}
+                        </div>
                       </div>
                     </div>
 
@@ -418,7 +579,7 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
                       )}`}
                     >
                       <span className={`w-1.5 h-1.5 rounded-full ${statusDotClass(arm.status)}`} />
-                      {arm.status}
+                      {armStatusLabel(arm.status)}
                     </span>
                     <span
                       className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full ${
@@ -427,17 +588,17 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
                           : 'bg-white/80 text-slate-400'
                       }`}
                     >
-                      {isSelected ? 'Selected' : 'Unselected'}
+                      {isSelected ? t.conveyor.selected : t.conveyor.unselected}
                     </span>
                   </div>
 
                   <div className="text-xs space-y-1">
-                    <div className="text-[11px] text-slate-400">Assigned category</div>
-                    <div className={`font-bold ${categoryColor}`}>{arm.category}</div>
+                    <div className="text-[11px] text-slate-400">{t.conveyor.assignedCategory}</div>
+                    <div className={`font-bold ${categoryColor}`}>{categoryLabel(arm.category)}</div>
                   </div>
 
                   <div className="pt-2 border-t border-slate-200/60">
-                    <div className="text-[11px] text-slate-400">Successful sorts</div>
+                    <div className="text-[11px] text-slate-400">{t.conveyor.successfulSorts}</div>
                     <div className="flex items-baseline gap-2 mt-0.5">
                       <span className="text-lg font-extrabold text-slate-900 tabular-nums">
                         {arm.successfulSorts}
@@ -459,23 +620,23 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <ConveyorIcon className="w-4 h-4 text-[#0E7A3A]" />
-                <h2 className="text-sm font-bold text-slate-900">System Controls</h2>
+                <h2 className="text-sm font-bold text-slate-900">{t.conveyor.systemControls}</h2>
               </div>
               <span className="text-[11px] font-semibold text-[#0E7A3A] tabular-nums">
-                {selectedArmIds.length}/3 targeted
+                {formatMsg(t.conveyor.targetedTemplate, { count: selectedArmIds.length })}
               </span>
             </div>
 
             {/* Arm Selector Strip right inside System Controls */}
             <div className="rounded-xl bg-[#F7FBF8] border border-emerald-100 p-3 space-y-2">
               <div className="flex items-center justify-between text-[11px]">
-                <span className="font-semibold text-slate-700">Target Arms:</span>
+                <span className="font-semibold text-slate-700">{t.conveyor.targetArmsLabel}</span>
                 <button
                   type="button"
                   onClick={selectedArmIds.length === arms.length ? clearArmSelection : selectAllArms}
                   className="font-semibold text-[#0E7A3A] hover:underline cursor-pointer"
                 >
-                  {selectedArmIds.length === arms.length ? 'None' : 'All 3'}
+                  {selectedArmIds.length === arms.length ? t.conveyor.none : t.conveyor.all3}
                 </button>
               </div>
               <div className="grid grid-cols-3 gap-1.5">
@@ -493,7 +654,7 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
                       }`}
                     >
                       <span className={`w-1.5 h-1.5 rounded-full ${activeSel ? 'bg-white' : statusDotClass(arm.status)}`} />
-                      <span>{arm.name}</span>
+                      <span>{armNameForId(arm.id, arm.name)}</span>
                     </button>
                   );
                 })}
@@ -501,13 +662,13 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
               <div className="text-[11px] text-slate-500">
                 {selectedArmIds.length > 0 ? (
                   <>
-                    Actions will apply only to:{' '}
+                    {t.conveyor.actionsApplyTo}{' '}
                     <span className="font-semibold text-slate-800">{selectedNames.join(', ')}</span>
                   </>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
                     <AlertCircle className="w-3 h-3 shrink-0" />
-                    Select at least one arm above
+                    {t.conveyor.selectAtLeastOne}
                   </span>
                 )}
               </div>
@@ -521,7 +682,7 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
                 className="h-11 rounded-xl bg-[#0E7A3A] hover:bg-[#0B632E] disabled:opacity-45 disabled:cursor-not-allowed text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <Play className="w-4 h-4 fill-current" />
-                <span>Start</span>
+                <span>{t.conveyor.btnStart}</span>
               </button>
               <button
                 type="button"
@@ -530,7 +691,7 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
                 className="h-11 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-45 disabled:cursor-not-allowed text-slate-800 text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <Pause className="w-4 h-4" />
-                <span>Pause</span>
+                <span>{t.conveyor.btnPause}</span>
               </button>
               <button
                 type="button"
@@ -539,7 +700,7 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
                 className="h-11 rounded-xl bg-rose-50 hover:bg-rose-100 disabled:opacity-45 disabled:cursor-not-allowed text-rose-700 border border-rose-100 text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <Square className="w-3.5 h-3.5 fill-current" />
-                <span>Stop</span>
+                <span>{t.conveyor.btnStop}</span>
               </button>
               <button
                 type="button"
@@ -548,14 +709,13 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
                 className="h-11 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 border border-slate-200 text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
-                <span>Reset</span>
+                <span>{t.conveyor.btnReset}</span>
               </button>
             </div>
           </div>
 
           <div className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2 text-[11px] text-slate-600 leading-snug">
-            {controlFeedback ||
-              'Simulated selective controls: commands affect only your chosen arm(s).'}
+            {controlFeedbackText}
           </div>
         </section>
       </div>
@@ -566,7 +726,7 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
         <section className="lg:col-span-6 bg-white rounded-2xl border border-slate-200/80 p-5 space-y-5">
           <div className="flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-[#0E7A3A]" />
-            <h2 className="text-sm font-bold text-slate-900">Waste Processing &amp; Outputs</h2>
+            <h2 className="text-sm font-bold text-slate-900">{t.conveyor.wasteProcessingTitle}</h2>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -575,9 +735,9 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
                 <Package className="w-4 h-4" />
               </span>
               <div>
-                <div className="text-[11px] text-slate-500">Total Detected</div>
+                <div className="text-[11px] text-slate-500">{t.conveyor.totalDetected}</div>
                 <div className="text-base font-extrabold text-slate-900 tabular-nums">
-                  1,248 <span className="text-xs font-medium text-slate-500">items</span>
+                  1,248 <span className="text-xs font-medium text-slate-500">{t.conveyor.itemsUnit}</span>
                 </div>
               </div>
             </div>
@@ -587,34 +747,34 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
                 <CheckCircle2 className="w-4 h-4" />
               </span>
               <div>
-                <div className="text-[11px] text-slate-500">Total Sorted</div>
+                <div className="text-[11px] text-slate-500">{t.conveyor.totalSorted}</div>
                 <div className="text-base font-extrabold text-slate-900 tabular-nums">
-                  1,201 <span className="text-xs font-medium text-slate-500">items</span>
+                  1,201 <span className="text-xs font-medium text-slate-500">{t.conveyor.itemsUnit}</span>
                 </div>
               </div>
             </div>
           </div>
 
           <div>
-            <h3 className="text-xs font-bold text-slate-800 mb-3">Sorting Output by Category</h3>
+            <h3 className="text-xs font-bold text-slate-800 mb-3">{t.conveyor.sortingByCategory}</h3>
             <div className="flex flex-col sm:flex-row items-center gap-6">
               <DonutChart
                 size={132}
                 strokeWidth={16}
                 centerPrimary="1,201"
-                centerSecondary="sorted items"
+                centerSecondary={t.conveyor.sortedItemsCenter}
                 segments={[
-                  { label: 'Organic', value: 642, color: '#0E7A3A' },
-                  { label: 'Plastic', value: 387, color: '#2563EB' },
-                  { label: 'Metal', value: 219, color: '#94A3B8' },
+                  { label: t.common.organic, value: 642, color: '#0E7A3A' },
+                  { label: t.common.plastic, value: 387, color: '#2563EB' },
+                  { label: t.common.metal, value: 219, color: '#94A3B8' },
                 ]}
               />
 
               <div className="flex-1 w-full space-y-3">
                 {[
-                  { label: 'Organic', weight: '642 kg', pct: '53.2%', width: '53.2%', color: 'bg-[#0E7A3A]' },
-                  { label: 'Plastic', weight: '387 kg', pct: '32.2%', width: '32.2%', color: 'bg-sky-600' },
-                  { label: 'Metal', weight: '219 kg', pct: '14.6%', width: '14.6%', color: 'bg-slate-400' },
+                  { label: t.common.organic, weight: '642 kg', pct: '53.2%', width: '53.2%', color: 'bg-[#0E7A3A]' },
+                  { label: t.common.plastic, weight: '387 kg', pct: '32.2%', width: '32.2%', color: 'bg-sky-600' },
+                  { label: t.common.metal, weight: '219 kg', pct: '14.6%', width: '14.6%', color: 'bg-slate-400' },
                 ].map((row) => (
                   <div key={row.label} className="grid grid-cols-12 items-center gap-2 text-xs">
                     <div className="col-span-4 flex items-center gap-2 font-medium text-slate-700">
@@ -642,40 +802,43 @@ export const ConveyorPage: React.FC<ConveyorPageProps> = ({ onNavigate }) => {
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
               <Clock className="w-4 h-4 text-[#0E7A3A]" />
-              <h2 className="text-sm font-bold text-slate-900">Recent Activity &amp; Alerts</h2>
+              <h2 className="text-sm font-bold text-slate-900">{t.conveyor.recentActivityTitle}</h2>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('alerts')}
               className="inline-flex items-center gap-1 text-xs font-semibold text-[#0E7A3A] hover:underline cursor-pointer"
             >
-              <span>View all</span>
+              <span>{t.common.viewAll}</span>
               <ArrowRight className="w-3 h-3" />
             </button>
           </div>
 
           <div className="divide-y divide-slate-100">
-            {events.map((ev) => (
-              <div key={ev.id} className="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3">
-                <div className="flex items-start gap-2.5">
-                  <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${dotStyle(ev.severity)}`} />
-                  <div>
-                    <div className="text-xs font-bold text-slate-900">{ev.title}</div>
-                    <div className="text-[11px] text-slate-500">{ev.description}</div>
+            {events.map((ev) => {
+              const evCopy = resolveEventCopy(ev);
+              return (
+                <div key={ev.id} className="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${dotStyle(ev.severity)}`} />
+                    <div>
+                      <div className="text-xs font-bold text-slate-900">{evCopy.title}</div>
+                      <div className="text-[11px] text-slate-500">{evCopy.description}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className="text-[11px] text-slate-400 tabular-nums">{ev.time}</span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-md text-[10.5px] font-semibold ${severityStyle(
+                        ev.severity
+                      )}`}
+                    >
+                      {severityLabel(ev.severity)}
+                    </span>
                   </div>
                 </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <span className="text-[11px] text-slate-400 tabular-nums">{ev.time}</span>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-md text-[10.5px] font-semibold ${severityStyle(
-                      ev.severity
-                    )}`}
-                  >
-                    {ev.severity}
-                  </span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       </div>

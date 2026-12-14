@@ -328,6 +328,8 @@ interface BarLineComboChartProps {
   barValues: number[];
   lineValues: number[];
   yMax?: number;
+  totalLabel?: string;
+  orgLabel?: string;
 }
 
 export const BarLineComboChart: React.FC<BarLineComboChartProps> = ({
@@ -335,6 +337,8 @@ export const BarLineComboChart: React.FC<BarLineComboChartProps> = ({
   barValues,
   lineValues,
   yMax = 2000,
+  totalLabel = 'Total',
+  orgLabel = 'Org',
 }) => {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const svgWidth = 640;
@@ -438,16 +442,16 @@ export const BarLineComboChart: React.FC<BarLineComboChartProps> = ({
         {hoverIdx !== null && (
           <g
             transform={`translate(${Math.min(
-              Math.max(xCenter(hoverIdx) - 70, padLeft),
-              svgWidth - 150
+              Math.max(xCenter(hoverIdx) - 74, padLeft),
+              svgWidth - 158
             )}, 6)`}
           >
-            <rect x="0" y="0" width="140" height="40" rx="8" fill="#0F172A" />
+            <rect x="0" y="0" width="148" height="40" rx="8" fill="#0F172A" />
             <text x="10" y="16" className="fill-slate-300 text-[10px]">
               {labels[hoverIdx]}
             </text>
             <text x="10" y="31" className="fill-white text-[10.5px] font-semibold tabular-nums">
-              Total: {lineValues[hoverIdx]} kg · Org: {barValues[hoverIdx]} kg
+              {totalLabel}: {lineValues[hoverIdx]} kg · {orgLabel}: {barValues[hoverIdx]} kg
             </text>
           </g>
         )}
