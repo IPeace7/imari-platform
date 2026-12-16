@@ -1,4 +1,5 @@
 export type AppRoute =
+  | 'intro'
   | 'landing'
   | 'login'
   | 'signup'
@@ -12,12 +13,31 @@ export type AppRoute =
   | 'reports'
   | 'alerts';
 
+export interface CompanyRegistration {
+  worksInCompany: boolean;
+  companyName: string;
+  companyRole: string;
+  sectorOrCity: string;
+  registeredAt: string;
+}
+
 export interface UserProfile {
   name: string;
   email: string;
   role: string;
   facility: string;
   avatarUrl: string;
+  phone?: string;
+  bio?: string;
+  companyName?: string;
+}
+
+export interface AuthSession {
+  token: string;
+  email: string;
+  issuedAt: number;
+  expiresAt: number;
+  rememberMe: boolean;
 }
 
 export type SystemRunState = 'Running' | 'Paused' | 'Stopped';
@@ -27,7 +47,7 @@ export interface SortingArmItem {
   name: string;
   title: string;
   category: 'Organic' | 'Plastic' | 'Metal';
-  status: 'Active' | 'Paused' | 'Standby';
+  status: 'Active' | 'Paused' | 'Stopped';
   successfulSorts: number;
   sharePercent: number;
   accent: 'green' | 'blue' | 'slate';

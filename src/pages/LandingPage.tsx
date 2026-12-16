@@ -18,37 +18,59 @@ import {
   Menu,
   X,
   Check,
+  Building2,
 } from 'lucide-react';
 import { ImariLogo } from '../components/ImariLogo';
+import { LanguageSelector } from '../components/LanguageSelector';
 import { ASSETS, LANDING_STATS } from '../data/imariData';
-import { AppRoute } from '../types';
+import { useLanguage } from '../i18n/LanguageContext';
+import { AppRoute, CompanyRegistration } from '../types';
 
 interface LandingPageProps {
   onNavigate: (route: AppRoute) => void;
   isAuthenticated: boolean;
+  companyRegistration?: CompanyRegistration | null;
+  onOpenIntro?: () => void;
 }
 
-export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenticated }) => {
+type ContactSubjectKey = 'partnership' | 'collection' | 'compost' | 'support';
+type FormErrorKey = 'required' | 'invalidEmail' | null;
+
+export const LandingPage: React.FC<LandingPageProps> = ({
+  onNavigate,
+  isAuthenticated,
+  companyRegistration,
+  onOpenIntro,
+}) => {
+  const { t } = useLanguage();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [activeNav, setActiveNav] = useState('Home');
+  const [activeNav, setActiveNav] = useState('home');
 
   // Contact form state
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [subject, setSubject] = useState('Partnership Proposal');
+  const [subject, setSubject] = useState<ContactSubjectKey>('partnership');
   const [message, setMessage] = useState('');
-  const [formError, setFormError] = useState('');
+  const [formErrorKey, setFormErrorKey] = useState<FormErrorKey>(null);
   const [formSubmitted, setFormSubmitted] = useState(false);
+
+  const navItems = [
+    { label: t.landing.navHome, id: 'home' },
+    { label: t.landing.navAbout, id: 'about' },
+    { label: t.landing.navTechnology, id: 'technology' },
+    { label: t.landing.navImpact, id: 'impact' },
+    { label: t.landing.navContact, id: 'contact' },
+  ];
 
   const handleContactSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setFormError('');
+    setFormErrorKey(null);
     if (!fullName.trim() || !email.trim() || !message.trim()) {
-      setFormError('Please fill in your name, email address, and message.');
+      setFormErrorKey('required');
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setFormError('Please enter a valid email address.');
+      setFormErrorKey('invalidEmail');
       return;
     }
     setFormSubmitted(true);
@@ -57,48 +79,58 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
     setMessage('');
   };
 
-  const scrollToSection = (id: string, label: string) => {
-    setActiveNav(label);
+  const scrollToSection = (id: string) => {
+    setActiveNav(id);
     setMobileNavOpen(false);
     const el = document.getElementById(id);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
+      const headerOffset = 80;
+      const top = el.getBoundingClientRect().top + window.scrollY - headerOffset;
+      window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
     }
   };
+
+  const statLabels: Record<string, string> = {
+    recycle: t.landing.stats.wasteProcessed,
+    leaf: t.landing.stats.organicRecovered,
+    compost: t.landing.stats.compostProduced,
+    chart: t.landing.stats.sortingEfficiency,
+  };
+
+  const formError =
+    formErrorKey === 'required'
+      ? t.landing.contactErrRequired
+      : formErrorKey === 'invalidEmail'
+      ? t.landing.contactErrInvalidEmail
+      : '';
 
   return (
     <div className="min-h-screen bg-white text-slate-900">
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-100">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-18 flex items-center justify-between gap-8">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-18 flex items-center justify-between gap-4 lg:gap-8">
           <a
             href="#home"
             onClick={(e) => {
               e.preventDefault();
-              scrollToSection('home', 'Home');
+              scrollToSection('home');
             }}
             className="shrink-0 whitespace-nowrap"
           >
             <ImariLogo className="h-8" />
           </a>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
-            {[
-              { label: 'Home', id: 'home' },
-              { label: 'About', id: 'about' },
-              { label: 'Technology', id: 'technology' },
-              { label: 'Impact', id: 'impact' },
-              { label: 'Contact', id: 'contact' },
-            ].map((item) => (
+          <nav className="hidden md:flex items-center gap-5 lg:gap-7 text-sm font-medium text-slate-600">
+            {navItems.map((item) => (
               <a
                 key={item.id}
                 href={`#${item.id}`}
                 onClick={(e) => {
                   e.preventDefault();
-                  scrollToSection(item.id, item.label);
+                  scrollToSection(item.id);
                 }}
                 className={`py-1 whitespace-nowrap shrink-0 transition-colors border-b-2 ${
-                  activeNav === item.label
+                  activeNav === item.id
                     ? 'text-[#0E7A3A] border-[#0E7A3A] font-semibold'
                     : 'border-transparent hover:text-slate-900'
                 }`}
@@ -108,20 +140,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
             ))}
           </nav>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            <LanguageSelector variant="light" />
             <button
               type="button"
               onClick={() => onNavigate(isAuthenticated ? 'dashboard' : 'login')}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0D4A27] hover:bg-[#0A3A1E] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-full bg-[#0D4A27] hover:bg-[#0A3A1E] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <span>{isAuthenticated ? 'Dashboard' : 'Login'}</span>
+              <span>{isAuthenticated ? t.landing.dashboardBtn : t.landing.loginBtn}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => setMobileNavOpen((prev) => !prev)}
               className="md:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
-              aria-label="Toggle navigation"
+              aria-label={t.shell.openMenuAria}
             >
               {mobileNavOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -130,17 +163,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
 
         {mobileNavOpen && (
           <div className="md:hidden border-t border-slate-100 bg-white px-6 py-4 space-y-2">
-            {[
-              { label: 'Home', id: 'home' },
-              { label: 'About', id: 'about' },
-              { label: 'Technology', id: 'technology' },
-              { label: 'Impact', id: 'impact' },
-              { label: 'Contact', id: 'contact' },
-            ].map((item) => (
+            {navItems.map((item) => (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => scrollToSection(item.id, item.label)}
+                onClick={() => scrollToSection(item.id)}
                 className="block w-full text-left py-2 text-sm font-medium text-slate-700 hover:text-[#0E7A3A]"
               >
                 {item.label}
@@ -162,44 +189,65 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
         <div className="max-w-6xl mx-auto px-4 sm:px-6 relative">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
             <div className="lg:col-span-6 space-y-6">
+              {companyRegistration && (
+                <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50/90 border border-emerald-200/80 px-3 py-1 text-[11.5px] font-medium text-emerald-900">
+                  <Building2 className="w-3.5 h-3.5 text-[#0E7A3A] shrink-0" />
+                  <span>
+                    {companyRegistration.worksInCompany && companyRegistration.companyName
+                      ? `${t.landing.orgBadgePrefix} ${companyRegistration.companyName}`
+                      : t.landing.individualBadge}
+                  </span>
+                  {onOpenIntro && (
+                    <button
+                      type="button"
+                      onClick={onOpenIntro}
+                      className="font-semibold text-[#0E7A3A] hover:underline ml-1 cursor-pointer"
+                    >
+                      {t.common.edit}
+                    </button>
+                  )}
+                </div>
+              )}
+
               <h1 className="text-4xl sm:text-5xl lg:text-[54px] font-extrabold tracking-tight text-[#0F172A] leading-[1.07] text-balance">
-                Transforming <br />
-                Waste. Creating <br />
-                <span className="text-[#16A34A]">Value.</span>
+                {t.landing.heroTitleLine1} <br />
+                {t.landing.heroTitleLine2} <br />
+                <span className="text-[#16A34A]">{t.landing.heroTitleAccent}</span>
               </h1>
               <p className="text-base text-slate-600 leading-relaxed max-w-md">
-                IMARI combines smart technology and sustainable solutions to turn waste into
-                valuable resources.
+                {t.landing.heroSubtitle}
               </p>
 
               <div className="flex flex-wrap items-center gap-3.5 pt-1">
                 <button
                   type="button"
-                  onClick={() => onNavigate('signup')}
+                  onClick={() => onNavigate(isAuthenticated ? 'dashboard' : 'signup')}
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#0D4A27] hover:bg-[#09381D] text-white text-sm font-semibold transition-colors cursor-pointer shadow-sm"
                 >
-                  <span>Join for Free</span>
+                  <span>
+                    {isAuthenticated ? t.landing.heroCtaAuthenticated : t.landing.heroCtaGuest}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => scrollToSection('about', 'About')}
+                  onClick={() => scrollToSection('about')}
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-white border border-emerald-700/25 text-[#0D4A27] hover:bg-emerald-50 text-sm font-semibold transition-colors cursor-pointer"
                 >
-                  <span>Learn More</span>
+                  <span>{t.landing.heroLearnMore}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
 
               <button
                 type="button"
-                onClick={() => scrollToSection('about', 'About')}
+                onClick={() => scrollToSection('about')}
                 className="inline-flex items-center gap-2 text-xs text-slate-400 hover:text-slate-600 pt-4 cursor-pointer"
               >
                 <span className="w-4 h-6 rounded-full border border-slate-300 inline-flex items-start justify-center pt-1">
                   <span className="w-1 h-1.5 rounded-full bg-emerald-600" />
                 </span>
-                <span>Scroll to explore</span>
+                <span>{t.landing.scrollToExplore}</span>
               </button>
             </div>
 
@@ -226,8 +274,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
                     <Leaf className="w-3.5 h-3.5" />
                   </span>
                   <div className="leading-tight">
-                    <div className="text-[11px] font-bold text-slate-900">A Cleaner,</div>
-                    <div className="text-[11px] font-medium text-emerald-700">Greener Rwanda</div>
+                    <div className="text-[11px] font-bold text-slate-900">
+                      {t.landing.photoBadgeLine1}
+                    </div>
+                    <div className="text-[11px] font-medium text-emerald-700">
+                      {t.landing.photoBadgeLine2}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -238,7 +290,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
           <div className="mt-14 bg-white rounded-2xl border border-slate-100 shadow-[0_12px_36px_rgba(15,23,42,0.06)] px-6 py-5 grid grid-cols-2 lg:grid-cols-4 gap-6">
             {LANDING_STATS.map((stat, idx) => (
               <div
-                key={stat.label}
+                key={stat.icon}
                 className={`flex items-center gap-3.5 ${
                   idx < LANDING_STATS.length - 1 ? 'lg:border-r lg:border-slate-100 lg:pr-4' : ''
                 }`}
@@ -253,7 +305,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
                   <div className="text-xl font-extrabold text-slate-900 tabular-nums leading-tight">
                     {stat.value}
                   </div>
-                  <div className="text-xs text-slate-500">{stat.label}</div>
+                  <div className="text-xs text-slate-500">
+                    {statLabels[stat.icon] ?? stat.label}
+                  </div>
                 </div>
               </div>
             ))}
@@ -262,27 +316,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
       </section>
 
       {/* About IMARI Section */}
-      <section id="about" className="py-16 sm:py-20 bg-white">
+      <section id="about" className="scroll-mt-20 py-16 sm:py-20 bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-5 space-y-5">
               <div className="flex items-center gap-2.5 text-xs font-semibold tracking-wider text-[#0E7A3A] uppercase">
                 <span className="w-6 h-[2px] bg-[#0E7A3A]" />
-                <span>About IMARI</span>
+                <span>{t.landing.aboutBadge}</span>
               </div>
               <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 leading-tight text-balance">
-                A Cleaner Rwanda, A Healthier Tomorrow.
+                {t.landing.aboutTitle}
               </h2>
               <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-                IMARI is an innovative waste management initiative designed to reduce waste,
-                recover organic matter and promote a circular economy in Rwanda.
+                {t.landing.aboutDesc}
               </p>
               <button
                 type="button"
-                onClick={() => scrollToSection('how-it-works', 'About')}
+                onClick={() => scrollToSection('our-mission')}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0D4A27] hover:bg-[#09381D] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
               >
-                <span>Our Mission</span>
+                <span>{t.landing.aboutCta}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -300,7 +353,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
                   </span>
                   <p className="text-xs font-medium text-slate-700 leading-snug">
-                    Cleaner cities. Healthier communities. A sustainable future.
+                    {t.landing.aboutOverlayQuote}
                   </p>
                 </div>
               </div>
@@ -308,14 +361,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
           </div>
 
           {/* Mission / Purpose / Vision Triad */}
-          <div className="mt-14 pt-10 border-t border-slate-100 grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div
+            id="our-mission"
+            className="scroll-mt-24 mt-14 pt-10 border-t border-slate-100 grid grid-cols-1 md:grid-cols-3 gap-8"
+          >
             <div className="space-y-2.5 md:pr-6 md:border-r md:border-slate-100">
               <div className="w-9 h-9 rounded-full bg-[#0D4A27] text-white flex items-center justify-center">
                 <Target className="w-4 h-4" />
               </div>
-              <h3 className="text-base font-bold text-slate-900">Our Mission</h3>
+              <h3 className="text-base font-bold text-slate-900">{t.landing.missionTitle}</h3>
               <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-                To create a cleaner environment through smart waste solutions.
+                {t.landing.missionDesc}
               </p>
             </div>
 
@@ -323,9 +379,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
               <div className="w-9 h-9 rounded-full bg-[#0D4A27] text-white flex items-center justify-center">
                 <Compass className="w-4 h-4" />
               </div>
-              <h3 className="text-base font-bold text-slate-900">Our Purpose</h3>
+              <h3 className="text-base font-bold text-slate-900">{t.landing.purposeTitle}</h3>
               <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-                To turn waste into valuable resources and support a circular economy in Rwanda.
+                {t.landing.purposeDesc}
               </p>
             </div>
 
@@ -333,9 +389,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
               <div className="w-9 h-9 rounded-full bg-[#0D4A27] text-white flex items-center justify-center">
                 <Eye className="w-4 h-4" />
               </div>
-              <h3 className="text-base font-bold text-slate-900">Our Vision</h3>
+              <h3 className="text-base font-bold text-slate-900">{t.landing.visionTitle}</h3>
               <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-                A sustainable Rwanda where waste is no longer a problem, but an opportunity.
+                {t.landing.visionDesc}
               </p>
             </div>
           </div>
@@ -343,18 +399,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
       </section>
 
       {/* How It Works Section */}
-      <section id="how-it-works" className="py-16 sm:py-20 bg-[#F7FBF8] border-y border-emerald-100/50">
+      <section id="how-it-works" className="scroll-mt-20 py-16 sm:py-20 bg-[#F7FBF8] border-y border-emerald-100/50">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="text-center max-w-xl mx-auto space-y-3 mb-12">
             <div className="inline-flex items-center gap-2.5 text-xs font-semibold tracking-wider text-[#0E7A3A] uppercase">
               <span className="w-5 h-[2px] bg-[#0E7A3A]" />
-              <span>How It Works</span>
+              <span>{t.landing.howBadge}</span>
             </div>
             <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 text-balance">
-              Smart Waste Management, Made Simple.
+              {t.landing.howTitle}
             </h2>
             <p className="text-sm text-slate-500">
-              From collection to compost, IMARI makes waste management efficient and sustainable.
+              {t.landing.howSubtitle}
             </p>
           </div>
 
@@ -362,26 +418,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
             {[
               {
                 step: '1',
-                title: 'Waste Collection',
-                desc: 'Waste is collected from communities and businesses.',
+                title: t.landing.howSteps.step1Title,
+                desc: t.landing.howSteps.step1Desc,
                 img: ASSETS.wasteCollection,
               },
               {
                 step: '2',
-                title: 'Automated Sorting',
-                desc: 'AI-powered systems separate materials with high accuracy.',
+                title: t.landing.howSteps.step2Title,
+                desc: t.landing.howSteps.step2Desc,
                 img: ASSETS.sortingConveyor,
               },
               {
                 step: '3',
-                title: 'Organic Recovery',
-                desc: 'Organic waste is recovered and prepared for composting.',
+                title: t.landing.howSteps.step3Title,
+                desc: t.landing.howSteps.step3Desc,
                 img: ASSETS.handsCompost,
               },
               {
                 step: '4',
-                title: 'Compost Production',
-                desc: 'Controlled chambers turn organic waste into nutrient-rich compost.',
+                title: t.landing.howSteps.step4Title,
+                desc: t.landing.howSteps.step4Desc,
                 img: ASSETS.heroFacility,
               },
             ].map((card, index) => (
@@ -434,22 +490,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
             <div className="lg:col-span-6 space-y-5">
               <div className="flex items-center gap-2.5 text-xs font-semibold tracking-wider text-[#0E7A3A] uppercase">
                 <span className="w-6 h-[2px] bg-[#0E7A3A]" />
-                <span>Our Technology</span>
+                <span>{t.landing.techBadge}</span>
               </div>
               <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 leading-tight text-balance">
-                Innovation for a Sustainable Future.
+                {t.landing.techTitle}
               </h2>
               <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-                Our advanced systems — from automated sorting to intelligent monitoring — ensure
-                efficient waste management and maximum resource recovery.
+                {t.landing.techDesc}
               </p>
 
               <ul className="space-y-3 pt-1">
-                {[
-                  'Automated Sorting Systems',
-                  'Smart Monitoring & Analytics',
-                  'Efficient Composting Chambers',
-                ].map((feature) => (
+                {t.landing.techFeatures.map((feature) => (
                   <li key={feature} className="flex items-center gap-3 text-sm font-semibold text-slate-800">
                     <span className="w-5 h-5 rounded-full bg-emerald-100 text-[#0E7A3A] flex items-center justify-center shrink-0">
                       <CheckCircle2 className="w-3.5 h-3.5" />
@@ -465,7 +516,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
                   onClick={() => onNavigate(isAuthenticated ? 'monitor' : 'login')}
                   className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#0D4A27] hover:bg-[#09381D] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
                 >
-                  <span>Learn More</span>
+                  <span>{t.landing.techCta}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -481,20 +532,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
             <div className="lg:col-span-4 space-y-5">
               <div className="flex items-center gap-2.5 text-xs font-semibold tracking-wider text-[#0E7A3A] uppercase">
                 <span className="w-6 h-[2px] bg-[#0E7A3A]" />
-                <span>Our Impact</span>
+                <span>{t.landing.impactBadge}</span>
               </div>
               <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 leading-tight text-balance">
-                More Than Waste Management.
+                {t.landing.impactTitle}
               </h2>
               <p className="text-sm text-slate-600 leading-relaxed">
-                IMARI creates lasting environmental, social and economic value for Rwanda.
+                {t.landing.impactDesc}
               </p>
               <button
                 type="button"
-                onClick={() => onNavigate('signup')}
+                onClick={() => onNavigate(isAuthenticated ? 'dashboard' : 'signup')}
                 className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#0D4A27] hover:bg-[#09381D] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
               >
-                <span>Join IMARI</span>
+                <span>
+                  {isAuthenticated ? t.landing.impactCtaAuthenticated : t.landing.impactCtaGuest}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -502,23 +555,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
             <div className="lg:col-span-4 space-y-5">
               {[
                 {
-                  title: 'Cleaner Environment',
-                  desc: 'Less waste in landfills and reduced greenhouse gas emissions.',
+                  title: t.landing.impactPillars.p1Title,
+                  desc: t.landing.impactPillars.p1Desc,
                   icon: Wind,
                 },
                 {
-                  title: 'Valuable Resources',
-                  desc: 'Organic waste is recovered and turned into nutrient-rich compost.',
+                  title: t.landing.impactPillars.p2Title,
+                  desc: t.landing.impactPillars.p2Desc,
                   icon: Sprout,
                 },
                 {
-                  title: 'Stronger Communities',
-                  desc: 'Cleaner cities, healthier environments and new green jobs.',
+                  title: t.landing.impactPillars.p3Title,
+                  desc: t.landing.impactPillars.p3Desc,
                   icon: Users,
                 },
                 {
-                  title: 'Circular Economy',
-                  desc: 'Waste becomes a resource, keeping value in the local economy.',
+                  title: t.landing.impactPillars.p4Title,
+                  desc: t.landing.impactPillars.p4Desc,
                   icon: RefreshCw,
                 },
               ].map((item) => {
@@ -547,7 +600,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
                 />
                 <div className="absolute bottom-4 right-4 w-44 rounded-2xl bg-[#0D4A27] text-white p-4 shadow-lg">
                   <p className="text-xs font-semibold leading-snug">
-                    Turning today&rsquo;s waste into tomorrow&rsquo;s growth.
+                    {t.landing.impactPhotoQuote}
                   </p>
                   <Leaf className="w-5 h-5 text-emerald-300 mt-3" />
                 </div>
@@ -564,14 +617,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
             <div className="lg:col-span-5 space-y-5">
               <div className="flex items-center gap-2.5 text-xs font-semibold tracking-wider text-[#0E7A3A] uppercase">
                 <span className="w-6 h-[2px] bg-[#0E7A3A]" />
-                <span>Contact Us</span>
+                <span>{t.landing.contactBadge}</span>
               </div>
               <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 leading-tight text-balance">
-                Let&rsquo;s Build a Greener Rwanda Together.
+                {t.landing.contactTitle}
               </h2>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Have a question, partnership proposal or feedback? We&rsquo;d love to hear from
-                you.
+                {t.landing.contactDesc}
               </p>
 
               <div className="space-y-3 pt-2 text-sm text-slate-700">
@@ -601,17 +653,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
                     <div className="w-12 h-12 rounded-full bg-emerald-100 text-[#0E7A3A] flex items-center justify-center mx-auto">
                       <Check className="w-6 h-6" />
                     </div>
-                    <h3 className="text-lg font-bold text-slate-900">Message Received</h3>
+                    <h3 className="text-lg font-bold text-slate-900">
+                      {t.landing.contactReceivedTitle}
+                    </h3>
                     <p className="text-sm text-slate-600 max-w-sm mx-auto">
-                      Thank you for reaching out to IMARI. Our Kigali operations team will respond
-                      shortly.
+                      {t.landing.contactReceivedDesc}
                     </p>
                     <button
                       type="button"
                       onClick={() => setFormSubmitted(false)}
                       className="mt-2 px-5 py-2 rounded-full bg-[#0D4A27] text-white text-xs font-semibold cursor-pointer"
                     >
-                      Send Another Message
+                      {t.landing.contactSendAnother}
                     </button>
                   </div>
                 ) : (
@@ -619,14 +672,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <input
                         type="text"
-                        placeholder="Full Name"
+                        placeholder={t.landing.contactFullNamePlaceholder}
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
                       />
                       <input
                         type="email"
-                        placeholder="Email Address"
+                        placeholder={t.landing.contactEmailPlaceholder}
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
@@ -635,20 +688,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
                     <div>
                       <select
                         value={subject}
-                        onChange={(e) => setSubject(e.target.value)}
-                        aria-label="Subject"
+                        onChange={(e) => setSubject(e.target.value as ContactSubjectKey)}
+                        aria-label={t.landing.contactSubjectLabel}
                         className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-700 bg-white focus:outline-none focus:border-emerald-600"
                       >
-                        <option value="Partnership Proposal">Partnership Proposal</option>
-                        <option value="Municipal Waste Collection">Municipal Waste Collection</option>
-                        <option value="Compost Supply Inquiry">Compost Supply Inquiry</option>
-                        <option value="Technical Support">Technical Support</option>
+                        <option value="partnership">{t.landing.contactSubjects.partnership}</option>
+                        <option value="collection">{t.landing.contactSubjects.collection}</option>
+                        <option value="compost">{t.landing.contactSubjects.compost}</option>
+                        <option value="support">{t.landing.contactSubjects.support}</option>
                       </select>
                     </div>
                     <div>
                       <textarea
                         rows={4}
-                        placeholder="Your Message..."
+                        placeholder={t.landing.contactMessagePlaceholder}
                         value={message}
                         onChange={(e) => setMessage(e.target.value)}
                         className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 resize-none"
@@ -661,7 +714,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
                       type="submit"
                       className="w-full inline-flex items-center justify-center gap-2 py-3.5 rounded-full bg-[#0D4A27] hover:bg-[#09381D] text-white text-sm font-semibold transition-colors cursor-pointer"
                     >
-                      <span>Send Message</span>
+                      <span>{t.landing.contactSendBtn}</span>
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   </form>
@@ -675,8 +728,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, isAuthenti
       {/* Footer */}
       <footer className="border-t border-slate-100 py-6">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-          <span>&copy; 2026 IMARI. All rights reserved.</span>
-          <span>Smart Waste &middot; Green Compost &middot; Cleaner Rwanda</span>
+          <span>{t.landing.footerCopyright}</span>
+          <span>{t.landing.footerTagline}</span>
         </div>
       </footer>
     </div>

@@ -19,6 +19,7 @@ import {
   DASHBOARD_COMPOST_SERIES,
   DASHBOARD_RECENT_ACTIVITY,
 } from '../data/imariData';
+import { useLanguage } from '../i18n/LanguageContext';
 import { AppRoute } from '../types';
 
 interface DashboardPageProps {
@@ -28,8 +29,59 @@ interface DashboardPageProps {
 type RangeKey = keyof typeof DASHBOARD_COMPOST_SERIES;
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
+  const { t } = useLanguage();
   const [range, setRange] = useState<RangeKey>('7 days');
   const activeSeries = DASHBOARD_COMPOST_SERIES[range];
+
+  const rangeLabels: Record<RangeKey, string> = {
+    '7 days': t.dashboard.range7Days,
+    '30 days': t.dashboard.range30Days,
+    '3 months': t.dashboard.range3Months,
+  };
+
+  const rangeDeltas: Record<RangeKey, string> = {
+    '7 days': t.dashboard.delta7Days,
+    '30 days': t.dashboard.delta30Days,
+    '3 months': t.dashboard.delta3Months,
+  };
+
+  const chartLabels =
+    range === '7 days'
+      ? t.dashboard.daysShort
+      : range === '30 days'
+      ? t.dashboard.weeksShort
+      : t.dashboard.monthsShort;
+
+  const translateAlert = (id: string) => {
+    if (id === 'al-1') {
+      return {
+        title: t.dashboard.alerts.al1Title,
+        subtitle: t.dashboard.alerts.al1Sub,
+        ago: t.dashboard.alerts.al1Ago,
+      };
+    }
+    if (id === 'al-2') {
+      return {
+        title: t.dashboard.alerts.al2Title,
+        subtitle: t.dashboard.alerts.al2Sub,
+        ago: t.dashboard.alerts.al2Ago,
+      };
+    }
+    return {
+      title: t.dashboard.alerts.al3Title,
+      subtitle: t.dashboard.alerts.al3Sub,
+      ago: t.dashboard.alerts.al3Ago,
+    };
+  };
+
+  const translateActivity = (id: string, fallback: string) => {
+    if (id === 'da-1') return t.dashboard.activities.da1;
+    if (id === 'da-2') return t.dashboard.activities.da2;
+    if (id === 'da-3') return t.dashboard.activities.da3;
+    if (id === 'da-4') return t.dashboard.activities.da4;
+    if (id === 'da-5') return t.dashboard.activities.da5;
+    return fallback;
+  };
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -52,13 +104,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
           <div className="space-y-5 z-10 flex-1">
             <div>
               <p className="text-[11px] font-bold tracking-[0.08em] text-[#15803D] uppercase">
-                IMARI Composting System
+                {t.dashboard.eyebrow}
               </p>
               <h1 className="text-2xl sm:text-[28px] font-extrabold text-[#0F172A] leading-[1.16] mt-1.5">
-                From Waste to <br />
-                Valuable Compost
+                {t.dashboard.heroTitleLine1} <br />
+                {t.dashboard.heroTitleLine2}
               </h1>
-              <p className="text-[13px] text-slate-600 mt-1.5">Sorted. Decomposed. Reborn.</p>
+              <p className="text-[13px] text-slate-600 mt-1.5">{t.dashboard.heroTagline}</p>
             </div>
 
             {/* 3 inline metrics directly on the mint banner with vertical dividers */}
@@ -71,7 +123,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                   <div className="text-[12.5px] font-extrabold text-slate-900 tabular-nums leading-tight">
                     842 kg
                   </div>
-                  <div className="text-[10px] text-slate-500">Compost Produced</div>
+                  <div className="text-[10px] text-slate-500">{t.dashboard.compostProduced}</div>
                 </div>
               </div>
 
@@ -83,7 +135,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                   <div className="text-[12.5px] font-extrabold text-slate-900 tabular-nums leading-tight">
                     3.2 tons
                   </div>
-                  <div className="text-[10px] text-slate-500">Waste Processed</div>
+                  <div className="text-[10px] text-slate-500">{t.dashboard.wasteProcessed}</div>
                 </div>
               </div>
 
@@ -95,7 +147,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                   <div className="text-[12.5px] font-extrabold text-slate-900 tabular-nums leading-tight">
                     96%
                   </div>
-                  <div className="text-[10px] text-slate-500">System Efficiency</div>
+                  <div className="text-[10px] text-slate-500">{t.dashboard.systemEfficiency}</div>
                 </div>
               </div>
             </div>
@@ -134,12 +186,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
         <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
             <div className="flex items-start gap-2.5">
-              <span className="w-8 h-8 rounded-lg bg-emerald-50 text-[#0E7A3A] flex items-center justify-center shrink-0 mt-0.5">
-                <Leaf className="w-4 h-4" />
-              </span>
+              <Leaf className="w-[22px] h-[22px] text-[#0F172A] fill-[#0F172A] shrink-0 mt-0.5" />
               <div>
-                <h2 className="text-sm font-bold text-slate-900">Compost Production</h2>
-                <p className="text-xs text-slate-500">Total compost generated</p>
+                <h2 className="text-[17px] font-bold text-[#0F172A] leading-snug">
+                  {t.dashboard.chartTitle}
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">{t.dashboard.chartSubtitle}</p>
               </div>
             </div>
 
@@ -155,7 +207,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {key}
+                  {rangeLabels[key]}
                 </button>
               ))}
             </div>
@@ -166,15 +218,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
               {activeSeries.totalLabel}
             </div>
             <div className="text-xs font-semibold text-emerald-700 mt-0.5">
-              &uarr; {activeSeries.deltaLabel}
+              &uarr; {rangeDeltas[range]}
             </div>
           </div>
 
           <SmoothAreaLineChart
-            labels={activeSeries.labels}
+            labels={chartLabels}
             series={[
               {
-                name: 'Compost Produced',
+                name: t.dashboard.compostProduced,
                 color: '#0E7A3A',
                 values: activeSeries.values,
               },
@@ -195,21 +247,21 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
                   <Layers className="w-4 h-4 text-slate-700" />
-                  <h2 className="text-sm font-bold text-slate-900">Current Batch</h2>
+                  <h2 className="text-sm font-bold text-slate-900">{t.dashboard.currentBatch}</h2>
                 </div>
                 <button
                   type="button"
                   onClick={() => onNavigate('compost')}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-[#0E7A3A] hover:underline cursor-pointer"
                 >
-                  <span>View all</span>
+                  <span>{t.common.viewAll}</span>
                   <ArrowRight className="w-3 h-3" />
                 </button>
               </div>
 
               <div className="mb-4">
                 <div className="text-xl font-extrabold text-slate-900 tabular-nums">IM-024</div>
-                <div className="text-xs text-slate-500">Organic compost</div>
+                <div className="text-xs text-slate-500">{t.dashboard.organicCompost}</div>
               </div>
 
               <div className="flex items-center gap-3 mb-5">
@@ -222,16 +274,18 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
 
             <div className="pt-3 border-t border-slate-100 grid grid-cols-3 gap-2 text-[11px]">
               <div>
-                <span className="block text-slate-400">Started</span>
+                <span className="block text-slate-400">{t.dashboard.started}</span>
                 <span className="font-semibold text-slate-700 tabular-nums">04 Oct 2025</span>
               </div>
               <div>
-                <span className="block text-slate-400">Est. completion</span>
+                <span className="block text-slate-400">{t.dashboard.estCompletion}</span>
                 <span className="font-semibold text-slate-700 tabular-nums">12 Oct 2025</span>
               </div>
               <div className="text-right">
-                <span className="block text-slate-400">Remaining</span>
-                <span className="font-semibold text-slate-700 tabular-nums">8 days remaining</span>
+                <span className="block text-slate-400">{t.dashboard.remaining}</span>
+                <span className="font-semibold text-slate-700 tabular-nums">
+                  {t.dashboard.daysRemainingValue}
+                </span>
               </div>
             </div>
           </section>
@@ -241,46 +295,49 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <Bell className="w-4 h-4 text-slate-700" />
-                <h2 className="text-sm font-bold text-slate-900">Alerts</h2>
+                <h2 className="text-sm font-bold text-slate-900">{t.dashboard.alertsTitle}</h2>
               </div>
               <button
                 type="button"
                 onClick={() => onNavigate('alerts')}
                 className="inline-flex items-center gap-1 text-xs font-semibold text-[#0E7A3A] hover:underline cursor-pointer"
               >
-                <span>View all</span>
+                <span>{t.common.viewAll}</span>
                 <ArrowRight className="w-3 h-3" />
               </button>
             </div>
 
             <div className="space-y-3.5">
-              {DASHBOARD_ALERTS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onNavigate('alerts')}
-                  className="w-full text-left flex items-start justify-between gap-3 p-2 -mx-2 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
-                >
-                  <div className="flex items-start gap-2.5">
-                    <span
-                      className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
-                        item.dot === 'amber'
-                          ? 'bg-amber-500'
-                          : item.dot === 'green'
-                          ? 'bg-emerald-500'
-                          : 'bg-sky-500'
-                      }`}
-                    />
-                    <div>
-                      <div className="text-xs font-semibold text-slate-800">{item.title}</div>
-                      <div className="text-[11px] text-slate-500">{item.subtitle}</div>
+              {DASHBOARD_ALERTS.map((item) => {
+                const info = translateAlert(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onNavigate('alerts')}
+                    className="w-full text-left flex items-start justify-between gap-3 p-2 -mx-2 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <span
+                        className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
+                          item.dot === 'amber'
+                            ? 'bg-amber-500'
+                            : item.dot === 'green'
+                            ? 'bg-emerald-500'
+                            : 'bg-sky-500'
+                        }`}
+                      />
+                      <div>
+                        <div className="text-xs font-semibold text-slate-800">{info.title}</div>
+                        <div className="text-[11px] text-slate-500">{info.subtitle}</div>
+                      </div>
                     </div>
-                  </div>
-                  <span className="text-[10.5px] text-slate-400 shrink-0 tabular-nums">
-                    {item.ago}
-                  </span>
-                </button>
-              ))}
+                    <span className="text-[10.5px] text-slate-400 shrink-0 tabular-nums">
+                      {info.ago}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </section>
         </div>
@@ -293,14 +350,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
           <div>
             <div className="flex items-center gap-2">
               <Activity className="w-4 h-4 text-slate-700" />
-              <h2 className="text-sm font-bold text-slate-900">System Status</h2>
+              <h2 className="text-sm font-bold text-slate-900">{t.dashboard.systemStatusTitle}</h2>
             </div>
             <div className="flex items-center gap-2 mt-2.5">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-              <span className="text-sm font-bold text-emerald-700">Operational</span>
+              <span className="text-sm font-bold text-emerald-700">{t.dashboard.operational}</span>
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              All systems are functioning normally.
+              {t.dashboard.allFunctionsNormal}
             </p>
           </div>
 
@@ -308,21 +365,21 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
             <div className="py-3.5 flex items-center justify-between">
               <span className="flex items-center gap-2 text-xs text-slate-600">
                 <Thermometer className="w-4 h-4 text-slate-400" />
-                <span>Temperature</span>
+                <span>{t.common.temperature}</span>
               </span>
               <span className="text-sm font-bold text-slate-900 tabular-nums">31.4 °C</span>
             </div>
             <div className="py-3.5 flex items-center justify-between">
               <span className="flex items-center gap-2 text-xs text-slate-600">
                 <Droplets className="w-4 h-4 text-slate-400" />
-                <span>Moisture</span>
+                <span>{t.common.moisture}</span>
               </span>
               <span className="text-sm font-bold text-slate-900 tabular-nums">64%</span>
             </div>
             <div className="py-3.5 flex items-center justify-between">
               <span className="flex items-center gap-2 text-xs text-slate-600">
                 <Wind className="w-4 h-4 text-slate-400" />
-                <span>Humidity</span>
+                <span>{t.common.humidity}</span>
               </span>
               <span className="text-sm font-bold text-slate-900 tabular-nums">72%</span>
             </div>
@@ -338,9 +395,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                 <Leaf className="w-3.5 h-3.5" />
               </span>
               <div>
-                <div className="text-xs font-bold text-[#0D4A27]">Environmental Impact</div>
+                <div className="text-xs font-bold text-[#0D4A27]">
+                  {t.dashboard.environmentalImpact}
+                </div>
                 <div className="text-[11px] text-emerald-800 tabular-nums">
-                  ~12.6 kg CO₂e avoided today
+                  {t.dashboard.co2AvoidedToday}
                 </div>
               </div>
             </div>
@@ -353,14 +412,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
               <Clock className="w-4 h-4 text-slate-600" />
-              <h2 className="text-sm font-bold text-slate-900">Recent Activity</h2>
+              <h2 className="text-sm font-bold text-slate-900">
+                {t.dashboard.recentActivityTitle}
+              </h2>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('monitor')}
               className="inline-flex items-center gap-1 text-xs font-semibold text-[#0E7A3A] hover:underline cursor-pointer"
             >
-              <span>View all</span>
+              <span>{t.common.viewAll}</span>
               <ArrowRight className="w-3 h-3" />
             </button>
           </div>
@@ -370,17 +431,23 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
               <div key={item.id} className="flex items-center gap-3 text-xs relative">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 z-10" />
                 <span className="text-slate-400 tabular-nums w-10 shrink-0">{item.time}</span>
-                <span className="text-slate-700 font-medium">{item.text}</span>
+                <span className="text-slate-700 font-medium">
+                  {translateActivity(item.id, item.text)}
+                </span>
               </div>
             ))}
 
-            <div className="pt-2 pb-0.5 text-[11px] font-semibold text-slate-500">Yesterday</div>
+            <div className="pt-2 pb-0.5 text-[11px] font-semibold text-slate-500">
+              {t.dashboard.yesterday}
+            </div>
 
             {DASHBOARD_RECENT_ACTIVITY.filter((a) => a.group === 'Yesterday').map((item) => (
               <div key={item.id} className="flex items-center gap-3 text-xs">
                 <span className="w-2 h-2 rounded-full bg-slate-300 shrink-0" />
                 <span className="text-slate-400 tabular-nums w-10 shrink-0">{item.time}</span>
-                <span className="text-slate-600">{item.text}</span>
+                <span className="text-slate-600">
+                  {translateActivity(item.id, item.text)}
+                </span>
               </div>
             ))}
           </div>

@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { X, Check, Shield, Bell, Cpu, User } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, Check, Shield, Bell, Cpu, User, Camera, Globe } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
 import { UserProfile } from '../types';
 
 interface SettingsModalProps {
@@ -7,6 +8,7 @@ interface SettingsModalProps {
   onClose: () => void;
   user: UserProfile;
   onUpdateUser: (updated: UserProfile) => void;
+  onOpenProfileEditor?: () => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -14,7 +16,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   user,
   onUpdateUser,
+  onOpenProfileEditor,
 }) => {
+  const { t, language, setLanguage, languages } = useLanguage();
   const [name, setName] = useState(user.name);
   const [email, setEmail] = useState(user.email);
   const [facility, setFacility] = useState(user.facility);
@@ -23,6 +27,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [autoAeration, setAutoAeration] = useState(true);
   const [emailAlerts, setEmailAlerts] = useState(true);
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setName(user.name);
+      setEmail(user.email);
+      setFacility(user.facility);
+      setSaved(false);
+    }
+  }, [isOpen, user]);
 
   if (!isOpen) return null;
 
@@ -52,17 +65,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
           <div>
             <h2 id="settings-modal-title" className="text-lg font-bold text-slate-900">
-              System &amp; Account Settings
+              {t.modals.settings.title}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Simulated demonstration preferences for the IMARI platform
+              {t.modals.settings.subtitle}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-            aria-label="Close settings"
+            aria-label={t.modals.settings.closeAria}
           >
             <X className="w-4 h-4" />
           </button>
@@ -70,13 +83,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         <form onSubmit={handleSave} className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
           <div className="space-y-3">
-            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700">
-              <User className="w-3.5 h-3.5" />
-              <span>Operator Profile</span>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700">
+                <User className="w-3.5 h-3.5" />
+                <span>{t.modals.settings.operatorProfile}</span>
+              </div>
+              {onOpenProfileEditor && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenProfileEditor();
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0E7A3A] hover:underline cursor-pointer"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>{t.modals.settings.editPhotoAndProfile}</span>
+                </button>
+              )}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Full Name</label>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  {t.modals.settings.fullName}
+                </label>
                 <input
                   type="text"
                   value={name}
@@ -85,7 +115,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Email</label>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  {t.modals.settings.email}
+                </label>
                 <input
                   type="email"
                   value={email}
@@ -95,7 +127,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Facility Location</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                {t.modals.settings.facilityLocation}
+              </label>
               <input
                 type="text"
                 value={facility}
@@ -107,13 +141,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           <div className="border-t border-slate-100 pt-4 space-y-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700">
+              <Globe className="w-3.5 h-3.5" />
+              <span>{t.modals.settings.languageSectionTitle}</span>
+            </div>
+            <p className="text-xs text-slate-500">{t.modals.settings.languageDesc}</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {languages.map((item) => {
+                const isActive = item.code === language;
+                return (
+                  <button
+                    key={item.code}
+                    type="button"
+                    data-settings-lang={item.code}
+                    onClick={() => setLanguage(item.code)}
+                    className={`px-3 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer text-left flex items-center justify-between ${
+                      isActive
+                        ? 'bg-[#EFFAF2] border-[#0E7A3A] text-[#0E7A3A]'
+                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span className="truncate">{item.nativeName}</span>
+                    {isActive && <Check className="w-3.5 h-3.5 shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="border-t border-slate-100 pt-4 space-y-3">
+            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700">
               <Cpu className="w-3.5 h-3.5" />
-              <span>Chamber Alert Thresholds (Demo)</span>
+              <span>{t.modals.settings.thresholdsTitle}</span>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Max Temperature (°C)
+                  {t.modals.settings.maxTemp}
                 </label>
                 <input
                   type="number"
@@ -124,7 +187,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Min Moisture (%)
+                  {t.modals.settings.minMoisture}
                 </label>
                 <input
                   type="number"
@@ -139,13 +202,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="border-t border-slate-100 pt-4 space-y-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700">
               <Bell className="w-3.5 h-3.5" />
-              <span>Automation &amp; Notifications</span>
+              <span>{t.modals.settings.automationTitle}</span>
             </div>
             <label className="flex items-center justify-between gap-4 cursor-pointer">
               <div>
-                <span className="block text-sm font-medium text-slate-800">Auto-Aeration Trigger</span>
+                <span className="block text-sm font-medium text-slate-800">
+                  {t.modals.settings.autoAerationTitle}
+                </span>
                 <span className="block text-xs text-slate-500">
-                  Activate chamber aeration if oxygen drops below 70%
+                  {t.modals.settings.autoAerationDesc}
                 </span>
               </div>
               <input
@@ -157,9 +222,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </label>
             <label className="flex items-center justify-between gap-4 cursor-pointer">
               <div>
-                <span className="block text-sm font-medium text-slate-800">Critical Alert Emails</span>
+                <span className="block text-sm font-medium text-slate-800">
+                  {t.modals.settings.criticalEmailsTitle}
+                </span>
                 <span className="block text-xs text-slate-500">
-                  Send immediate notifications to facility operator
+                  {t.modals.settings.criticalEmailsDesc}
                 </span>
               </div>
               <input
@@ -173,7 +240,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           <div className="rounded-lg bg-slate-50 border border-slate-200 px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-slate-600">
             <Shield className="w-4 h-4 text-emerald-700 shrink-0" />
-            <span>Changes apply immediately to this browser session.</span>
+            <span>{t.modals.settings.sessionNotice}</span>
           </div>
 
           <div className="flex items-center justify-end gap-2.5 pt-2">
@@ -182,7 +249,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               onClick={onClose}
               className="px-4 py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
             >
-              Cancel
+              {t.common.cancel}
             </button>
             <button
               type="submit"
@@ -191,10 +258,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {saved ? (
                 <>
                   <Check className="w-4 h-4" />
-                  Saved
+                  {t.modals.settings.saved}
                 </>
               ) : (
-                'Save Preferences'
+                t.modals.settings.savePreferences
               )}
             </button>
           </div>
