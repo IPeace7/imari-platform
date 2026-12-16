@@ -202,6 +202,7 @@ export interface TranslationSchema {
     rememberMe: string;
     forgotPassword: string;
     forgotPasswordSent: string;
+    verifyEmailSent: string;
     agreePrefix: string;
     termsOfService: string;
     agreeAnd: string;
@@ -231,6 +232,8 @@ export interface TranslationSchema {
       incorrectPassword: string;
       genericFailed: string;
       googleFailed: string;
+      emailNotVerified: string;
+      accountLocked: string;
     };
   };
   shell: {

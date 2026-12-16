@@ -211,6 +211,8 @@ export const en: TranslationSchema = {
     forgotPassword: 'Forgot password?',
     forgotPasswordSent:
       'Password reset instructions sent to your email if an account exists.',
+    verifyEmailSent:
+      'Account created! Check your email for a verification link before signing in.',
     agreePrefix: 'I agree to the',
     termsOfService: 'Terms of Service',
     agreeAnd: 'and',
@@ -231,7 +233,7 @@ export const en: TranslationSchema = {
     errors: {
       nameRequired: 'Please enter your full name (at least 2 characters).',
       invalidEmail: 'Please enter a valid email address.',
-      passwordMin: 'Password must be at least 6 characters.',
+      passwordMin: 'Password must be at least 8 characters.',
       passwordRequired: 'Please enter your password.',
       passwordsMismatch: 'Passwords do not match.',
       agreeTerms: 'Please agree to the Terms of Service and Privacy Policy.',
@@ -242,6 +244,9 @@ export const en: TranslationSchema = {
       incorrectPassword: 'Incorrect password. Please check your password and try again.',
       genericFailed: 'Authentication failed. Please check your credentials.',
       googleFailed: 'Google authentication failed.',
+      emailNotVerified:
+        'Please verify your email before signing in. Check your inbox for the verification link.',
+      accountLocked: 'Account temporarily locked. Please try again later.',
     },
   },
   shell: {

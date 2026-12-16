@@ -209,6 +209,8 @@ export const sw: TranslationSchema = {
     forgotPassword: 'Umesahau nenosiri?',
     forgotPasswordSent:
       'Maelekezo ya kuweka upya nenosiri yametumwa ikiwa akaunti ipo.',
+    verifyEmailSent:
+      'Akaunti imeundwa! Angalia barua pepe yako uthibitishe anwani yako kabla ya kuingia.',
     agreePrefix: 'Ninakubaliana na',
     termsOfService: 'Masharti ya Huduma',
     agreeAnd: 'na',
@@ -229,7 +231,7 @@ export const sw: TranslationSchema = {
     errors: {
       nameRequired: 'Tafadhali ingiza jina lako kamili (angalau herufi 2).',
       invalidEmail: 'Tafadhali ingiza anwani sahihi ya barua pepe.',
-      passwordMin: 'Nenosiri lazima liwe na angalau herufi 6.',
+      passwordMin: 'Nenosiri lazima liwe na angalau herufi 8.',
       passwordRequired: 'Tafadhali ingiza nenosiri lako.',
       passwordsMismatch: 'Manenosiri hayalingani.',
       agreeTerms: 'Tafadhali kubaliana na Masharti ya Huduma na Sera ya Faragha.',
@@ -239,6 +241,9 @@ export const sw: TranslationSchema = {
       incorrectPassword: 'Nenosiri si sahihi. Tafadhali jaribu tena.',
       genericFailed: 'Uthibitishaji umeshindwa. Kagua maelezo yako.',
       googleFailed: 'Uthibitishaji wa Google umeshindwa.',
+      emailNotVerified:
+        'Thibitisha barua pepe yako kabla ya kuingia. Angalia kikasha chako upate kiungo cha uthibitisho.',
+      accountLocked: 'Akaunti imefungwa kwa muda. Tafadhali jaribu tena baadaye.',
     },
   },
   shell: {

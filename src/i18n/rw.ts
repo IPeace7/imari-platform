@@ -211,6 +211,8 @@ export const rw: TranslationSchema = {
     forgotPassword: 'Wibagiwe ijambo ry’ibanga?',
     forgotPasswordSent:
       'Amabwiriza yo guhindura ijambo ry’ibanga yoherejwe kuri imeri yawe niba konti ibaho.',
+    verifyEmailSent:
+      'Konti yaremwe neza! Reba imeyili yawe uhange isnura ryemejwe mbere yo kwinjira.',
     agreePrefix: 'Nemera',
     termsOfService: 'Amategeko y’imikoreshereze',
     agreeAnd: 'na',
@@ -231,7 +233,7 @@ export const rw: TranslationSchema = {
     errors: {
       nameRequired: 'Nyamuneka andika amazina yawe yose (nibura inyuguti 2).',
       invalidEmail: 'Nyamuneka andika imeri yemewe.',
-      passwordMin: 'Ijambo ry’ibanga rigomba kugira nibura inyuguti 6.',
+      passwordMin: 'Ijambo ry’ibanga rigomba kugira nibura inyuguti 8.',
       passwordRequired: 'Nyamuneka andika ijambo ry’ibanga ryawe.',
       passwordsMismatch: 'Amagambo y’ibanga ntabwo ahura.',
       agreeTerms: 'Nyamuneka emera amategeko y’imikoreshereze na politiki y’ibanga.',
@@ -241,6 +243,9 @@ export const rw: TranslationSchema = {
       incorrectPassword: 'Ijambo ry’ibanga si ryo. Ongera ugerageze.',
       genericFailed: 'Kwinjira byanze. Genzura umwirondoro wawe.',
       googleFailed: 'Kwinjira ukoresheje Google byanze.',
+      emailNotVerified:
+        'Nyamuneka menyesha imeyili yawe mbere yo kwinjira. Reba imeyili yawe ushake isnura ryemejwe.',
+      accountLocked: 'Konti yahagaritswe gato. Nyamuneka ongera ugerageze vuba.',
     },
   },
   shell: {

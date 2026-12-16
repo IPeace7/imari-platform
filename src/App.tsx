@@ -5,6 +5,7 @@ import { ProfileModal } from './components/ProfileModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ASSETS, INITIAL_ALERTS_TABLE } from './data/imariData';
 import { formatMsg, useLanguage } from './i18n/LanguageContext';
+import { authApi, MeDto, refreshSession, setUnauthorizedHandler } from './lib/api';
 import { AlertsPage } from './pages/AlertsPage';
 import { AuthPage } from './pages/AuthPage';
 import { CompostPage } from './pages/CompostPage';
@@ -12,17 +13,19 @@ import { ConveyorPage } from './pages/ConveyorPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { LandingPage } from './pages/LandingPage';
 import { MonitorPage } from './pages/MonitorPage';
+import { RecoveryPage } from './pages/RecoveryPage';
 import { ReportsPage } from './pages/ReportsPage';
 import {
   clearSession,
+  completeSessionRestore,
   getCompanyRegistration,
-  getValidSession,
   hasCompletedIntro,
   loginWithCredentials,
-  loginWithGoogleDemoAccount,
+  loginWithGoogle,
   markIntroCompleted,
   persistUpdatedUserProfile,
   registerAccount,
+  requestPasswordReset,
   resetIntroSession,
   saveCompanyRegistration,
 } from './services/authService';
@@ -33,6 +36,9 @@ const VALID_ROUTES: AppRoute[] = [
   'landing',
   'login',
   'signup',
+  'forgot-password',
+  'reset-password',
+  'verify-email',
   'dashboard',
   'conveyor',
   'compost',
@@ -50,6 +56,8 @@ const PROTECTED_ROUTES: AppRoute[] = [
   'alerts',
 ];
 
+const RECOVERY_ROUTES: AppRoute[] = ['forgot-password', 'reset-password', 'verify-email'];
+
 const DEFAULT_USER: UserProfile = {
   name: 'Amina Uwase',
   email: 'amina.uwase@imari.rw',
@@ -59,42 +67,45 @@ const DEFAULT_USER: UserProfile = {
 };
 
 function readRawHashRoute(): AppRoute | null {
-  const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase() as AppRoute;
+  const hash = window.location.hash.replace(/^#\/?/, '').split('?')[0].toLowerCase() as AppRoute;
   if (!hash) return null;
   return VALID_ROUTES.includes(hash) ? hash : 'landing';
 }
 
-function loadSavedUser(sessionEmail?: string): UserProfile {
+function readHashParams(): URLSearchParams {
+  const raw = window.location.hash.replace(/^#\/?/, '');
+  const query = raw.split('?')[1];
+  return new URLSearchParams(query ?? '');
+}
+
+function loadSavedUser(): UserProfile {
   try {
     const saved = localStorage.getItem('imari_demo_user');
     if (saved) {
       const parsed = JSON.parse(saved) as Partial<UserProfile>;
-      if (!sessionEmail || parsed.email?.toLowerCase() === sessionEmail.toLowerCase()) {
-        return { ...DEFAULT_USER, ...parsed };
-      }
+      return { ...DEFAULT_USER, ...parsed };
     }
   } catch {
     // Fallback below
   }
-  return sessionEmail ? { ...DEFAULT_USER, email: sessionEmail } : DEFAULT_USER;
+  return DEFAULT_USER;
 }
 
 export default function App() {
   const { t } = useLanguage();
-  const initialSession = getValidSession();
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => Boolean(initialSession));
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [sessionChecked, setSessionChecked] = useState<boolean>(false);
+  const [oauthError, setOauthError] = useState<string | null>(null);
   const [companyRegistration, setCompanyRegistration] = useState<CompanyRegistration | null>(() =>
     getCompanyRegistration()
   );
 
   const [pendingProtectedRoute, setPendingProtectedRoute] = useState<AppRoute | null>(() => {
-    if (initialSession) return null;
     const raw = readRawHashRoute();
     return raw && PROTECTED_ROUTES.includes(raw) ? raw : null;
   });
 
   const [authRedirectRoute, setAuthRedirectRoute] = useState<AppRoute | null>(() => {
-    if (initialSession) return null;
     const raw = readRawHashRoute();
     if (raw && PROTECTED_ROUTES.includes(raw)) {
       return raw;
@@ -105,13 +116,12 @@ export default function App() {
   const [route, setRoute] = useState<AppRoute>(() => {
     const raw = readRawHashRoute();
 
-    if (initialSession) {
-      if (!raw || raw === 'intro') return 'dashboard';
-      return raw;
-    }
-
     if (raw && PROTECTED_ROUTES.includes(raw)) {
       return 'login';
+    }
+
+    if (raw && RECOVERY_ROUTES.includes(raw)) {
+      return raw;
     }
 
     if (raw === 'login' || raw === 'signup' || raw === 'landing' || raw === 'intro') {
@@ -121,18 +131,77 @@ export default function App() {
     return hasCompletedIntro() ? 'landing' : 'intro';
   });
 
-  const [user, setUser] = useState<UserProfile>(() => loadSavedUser(initialSession?.email));
+  const [user, setUser] = useState<UserProfile>(() => loadSavedUser());
   const [alerts, setAlerts] = useState<AlertRecord[]>(INITIAL_ALERTS_TABLE);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileEditMode, setProfileEditMode] = useState(false);
 
+  // Capture OAuth error params once (backend redirects to /#/login?error=google_*).
+  useEffect(() => {
+    const err = readHashParams().get('error');
+    if (err) setOauthError(err);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Restore the session once on load: the imari_rt cookie may still be valid,
+  // in which case /auth/refresh hands us a fresh access token.
+  useEffect(() => {
+    let cancelled = false;
+    setUnauthorizedHandler(() => {
+      if (!cancelled) {
+        clearSession();
+        setIsAuthenticated(false);
+        setUser(DEFAULT_USER);
+        setRoute('login');
+        window.location.hash = '#/login';
+      }
+    });
+    (async () => {
+      const ok = await refreshSession();
+      if (cancelled) return;
+      if (!ok) {
+        setSessionChecked(true);
+        return;
+      }
+      try {
+        const me = await authApi.me();
+        if (cancelled) return;
+        const restored = completeSessionRestore(me as MeDto);
+        setUser(restored);
+        setIsAuthenticated(true);
+        const dest =
+          pendingProtectedRoute && PROTECTED_ROUTES.includes(pendingProtectedRoute)
+            ? pendingProtectedRoute
+            : route === 'login' || route === 'signup' || route === 'intro'
+              ? 'dashboard'
+              : route;
+        setPendingProtectedRoute(null);
+        setAuthRedirectRoute(null);
+        setRoute(dest);
+        if (dest !== route) window.location.hash = `#/${dest}`;
+      } catch {
+        if (!cancelled) setSessionChecked(true);
+      } finally {
+        if (!cancelled) setSessionChecked(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Keep URL hash synchronized when initial route guard redirected a protected URL
   useEffect(() => {
-    if (!isAuthenticated && PROTECTED_ROUTES.includes(readRawHashRoute() ?? 'landing')) {
+    if (
+      sessionChecked &&
+      !isAuthenticated &&
+      PROTECTED_ROUTES.includes(readRawHashRoute() ?? 'landing')
+    ) {
       window.location.hash = '#/login';
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, sessionChecked]);
 
   // Guard every manual URL hash change (#/dashboard, etc.)
   useEffect(() => {
@@ -204,6 +273,7 @@ export default function App() {
   const finishAuthNavigation = (authenticatedUser: UserProfile) => {
     setUser(authenticatedUser);
     setIsAuthenticated(true);
+    setSessionChecked(true);
     setAuthRedirectRoute(null);
     const destination =
       pendingProtectedRoute && PROTECTED_ROUTES.includes(pendingProtectedRoute)
@@ -238,15 +308,16 @@ export default function App() {
   };
 
   const handleGoogleAuth = async () => {
-    const result = await loginWithGoogleDemoAccount();
-    if (result.ok && result.user) {
-      markIntroCompleted();
-      finishAuthNavigation(result.user);
-    }
-    return result;
+    // Full-page navigation to Google — the promise never resolves in-page.
+    return loginWithGoogle();
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      // session is gone either way
+    }
     clearSession();
     setIsAuthenticated(false);
     setPendingProtectedRoute(null);
@@ -273,6 +344,17 @@ export default function App() {
 
   const activeAlertCount = alerts.filter((a) => a.status === 'Active').length;
 
+  // While the refresh-cookie session check is in flight, hold back routes
+  // whose correct rendering depends on auth state (everything except landing
+  // and the self-contained recovery pages).
+  if (!sessionChecked && route !== 'landing' && !RECOVERY_ROUTES.includes(route)) {
+    return (
+      <div className="min-h-screen w-full bg-white flex items-center justify-center">
+        <div className="w-8 h-8 rounded-full border-2 border-[#15803D] border-t-transparent animate-spin" />
+      </div>
+    );
+  }
+
   // Stage 1-3 Cinematic Introduction & Company Identification
   if (route === 'intro' && !isAuthenticated) {
     return (
@@ -296,6 +378,17 @@ export default function App() {
     );
   }
 
+  // Password reset / email verification pages (token comes from the hash query)
+  if (RECOVERY_ROUTES.includes(route)) {
+    return (
+      <RecoveryPage
+        mode={route as 'forgot-password' | 'reset-password' | 'verify-email'}
+        token={readHashParams().get('token') ?? undefined}
+        onNavigate={navigate}
+      />
+    );
+  }
+
   const routeLabels: Partial<Record<AppRoute, string>> = {
     dashboard: t.shell.nav.dashboard,
     conveyor: t.shell.nav.conveyor,
@@ -304,11 +397,12 @@ export default function App() {
     reports: t.shell.nav.reports,
     alerts: t.shell.nav.alerts,
   };
-  const authRedirectNotice = authRedirectRoute
+  const routeNotice = authRedirectRoute
     ? formatMsg(t.auth.redirectRequiredTemplate, {
         route: routeLabels[authRedirectRoute] || t.shell.nav.dashboard,
       })
     : null;
+  const authRedirectNotice = oauthError ? t.auth.errors.googleFailed : routeNotice;
 
   // Login & Sign Up Pages (strictly block protected workspace unless authenticated)
   if (route === 'login' || route === 'signup' || !isAuthenticated) {
@@ -320,6 +414,7 @@ export default function App() {
         onLogin={handleLogin}
         onSignUp={handleSignUp}
         onGoogleAuth={handleGoogleAuth}
+        onForgotPassword={requestPasswordReset}
         onNavigate={navigate}
         authRedirectNotice={authRedirectNotice}
         companyRegistration={companyRegistration}

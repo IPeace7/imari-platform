@@ -23,6 +23,7 @@ interface AuthPageProps {
   onLogin: (params: { email: string; password: string; rememberMe: boolean }) => Promise<AuthResult>;
   onSignUp: (params: { name: string; email: string; password: string }) => Promise<AuthResult>;
   onGoogleAuth: () => Promise<AuthResult>;
+  onForgotPassword?: (email: string) => Promise<boolean>;
   onNavigate: (route: AppRoute) => void;
   authRedirectNotice?: string | null;
   companyRegistration?: CompanyRegistration | null;
@@ -36,6 +37,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   onLogin,
   onSignUp,
   onGoogleAuth,
+  onForgotPassword,
   onNavigate,
   authRedirectNotice,
   companyRegistration,
@@ -55,12 +57,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [errorKey, setErrorKey] = useState<AuthErrorKey | null>(null);
   const [fallbackError, setFallbackError] = useState('');
   const [forgotSent, setForgotSent] = useState(false);
+  const [info, setInfo] = useState('');
 
   const error = errorKey ? t.auth.errors[errorKey] : fallbackError;
 
   const clearErrors = () => {
     setErrorKey(null);
     setFallbackError('');
+    setInfo('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -77,7 +81,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       setErrorKey('invalidEmail');
       return;
     }
-    if (password.length < 6) {
+    if (password.length < 8) {
       setErrorKey('passwordMin');
       return;
     }
@@ -104,13 +108,31 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         } else {
           setErrorKey('genericFailed');
         }
+      } else if (result.pendingVerification) {
+        setInfo(t.auth.verifyEmailSent);
+        setPassword('');
+        setConfirmPassword('');
       }
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleGoogleDemo = async () => {
+  const handleForgotPassword = async () => {
+    if (!email.trim()) {
+      setErrorKey('invalidEmail');
+      return;
+    }
+    clearErrors();
+    const sent = onForgotPassword ? await onForgotPassword(email.trim()) : false;
+    if (sent) {
+      setForgotSent(true);
+    } else {
+      setFallbackError(t.auth.errors.genericFailed);
+    }
+  };
+
+  const handleGoogle = async () => {
     if (submitting) return;
     clearErrors();
     setSubmitting(true);
@@ -489,7 +511,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 </label>
                 <button
                   type="button"
-                  onClick={() => setForgotSent(true)}
+                  onClick={handleForgotPassword}
                   className="font-semibold text-[#15803D] hover:underline cursor-pointer text-right"
                 >
                   {t.auth.forgotPassword}
@@ -524,6 +546,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             {forgotSent && (
               <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs font-medium text-emerald-800">
                 {t.auth.forgotPasswordSent}
+              </div>
+            )}
+            {info && (
+              <div className="rounded-lg bg-sky-50 border border-sky-200 px-3.5 py-2 text-xs font-medium text-sky-800">
+                {info}
               </div>
             )}
 
@@ -575,7 +602,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           <button
             type="button"
             disabled={submitting}
-            onClick={handleGoogleDemo}
+            onClick={handleGoogle}
             className="w-full h-11.5 rounded-full border border-slate-200 hover:bg-slate-50 disabled:opacity-65 text-slate-700 text-sm font-medium inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">

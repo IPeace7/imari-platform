@@ -1,178 +1,99 @@
-import { ASSETS } from '../data/imariData';
+import { ApiError, authApi, googleAuthUrl, MeDto } from '../lib/api';
 import { TranslationSchema } from '../i18n/types';
 import { AuthSession, CompanyRegistration, UserProfile } from '../types';
 
-const ACCOUNTS_KEY = 'imari_registered_accounts_v1';
 const SESSION_KEY = 'imari_auth_session_v1';
 const COMPANY_KEY = 'imari_company_registration_v1';
 const USER_PROFILE_KEY = 'imari_demo_user';
 const INTRO_SESSION_KEY = 'imari_intro_completed_v1';
-
-interface StoredAccount {
-  id: string;
-  name: string;
-  email: string;
-  passwordHash: string;
-  salt: string;
-  role: string;
-  facility: string;
-  companyName?: string;
-  avatarUrl: string;
-  createdAt: string;
-  provider: 'password' | 'google-demo';
-}
 
 export interface AuthResult {
   ok: boolean;
   error?: string;
   errorCode?: keyof TranslationSchema['auth']['errors'];
   user?: UserProfile;
-  session?: AuthSession;
+  /** Register returned 202 — a verification email was sent, no session yet. */
+  pendingVerification?: boolean;
+  message?: string;
 }
 
-const DEFAULT_DEMO_EMAIL = 'amina.uwase@imari.rw';
-const DEFAULT_DEMO_SALT = 'imari-rw-2026-salt';
+// In-memory marker for the restored session. The real credential is the
+// imari_rt refresh cookie; the access token lives inside lib/api.
+let restoredSession: AuthSession | null = null;
+let currentUser: UserProfile | null = null;
 
-async function hashPassword(password: string, salt: string): Promise<string> {
-  const input = `${salt}:${password}`;
-  if (typeof window !== 'undefined' && window.crypto?.subtle) {
-    const encoded = new TextEncoder().encode(input);
-    const digest = await window.crypto.subtle.digest('SHA-256', encoded);
-    return Array.from(new Uint8Array(digest))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
-  }
-  // Deterministic fallback hash only if subtle crypto is unavailable
-  let hash = 2166136261;
-  for (let i = 0; i < input.length; i++) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return `fnv-${(hash >>> 0).toString(16)}`;
-}
-
-function generateToken(): string {
-  if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
-    const bytes = new Uint8Array(24);
-    window.crypto.getRandomValues(bytes);
-    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-  }
-  return `imari_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-}
-
-async function loadAccounts(): Promise<StoredAccount[]> {
+function saveProfile(user: UserProfile): void {
   try {
-    const raw = localStorage.getItem(ACCOUNTS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as StoredAccount[];
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
-      }
-    }
+    localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(user));
   } catch {
-    // Re-seed below if storage is corrupt
+    // storage unavailable — session still works
   }
-
-  const demoHash = await hashPassword('Imari@2026', DEFAULT_DEMO_SALT);
-  const seeded: StoredAccount[] = [
-    {
-      id: 'acc-demo-amina',
-      name: 'Amina Uwase',
-      email: DEFAULT_DEMO_EMAIL,
-      passwordHash: demoHash,
-      salt: DEFAULT_DEMO_SALT,
-      role: 'Facility Operations Lead',
-      facility: 'Kigali Central Composting Hub',
-      companyName: 'IMARI Rwanda',
-      avatarUrl: ASSETS.userAvatar,
-      createdAt: new Date().toISOString(),
-      provider: 'password',
-    },
-  ];
-  localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(seeded));
-  return seeded;
 }
 
-function saveAccounts(accounts: StoredAccount[]): void {
-  localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
-}
-
-function createAndStoreSession(email: string, rememberMe: boolean): AuthSession {
-  const now = Date.now();
-  const ttlMs = rememberMe ? 7 * 24 * 60 * 60 * 1000 : 8 * 60 * 60 * 1000;
-  const session: AuthSession = {
-    token: generateToken(),
-    email,
-    issuedAt: now,
-    expiresAt: now + ttlMs,
-    rememberMe,
-  };
-
-  sessionStorage.removeItem(SESSION_KEY);
-  localStorage.removeItem(SESSION_KEY);
-  localStorage.removeItem('imari_demo_auth');
-
-  if (rememberMe) {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  } else {
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  }
-  return session;
-}
-
-function toUserProfile(account: StoredAccount, company: CompanyRegistration | null): UserProfile {
-  let savedCustom: Partial<UserProfile> = {};
+function loadSavedProfile(email: string): Partial<UserProfile> {
   try {
     const raw = localStorage.getItem(USER_PROFILE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<UserProfile>;
-      if (parsed.email?.toLowerCase() === account.email.toLowerCase()) {
-        savedCustom = parsed;
-      }
+      if (parsed.email?.toLowerCase() === email.toLowerCase()) return parsed;
     }
   } catch {
-    savedCustom = {};
+    // ignore
   }
+  return {};
+}
 
-  const facilityFromCompany =
-    company?.worksInCompany && company.companyName
-      ? company.companyName
-      : account.facility;
-
+function toUserProfile(
+  me: Pick<MeDto, 'fullName' | 'email' | 'role'>,
+  company: CompanyRegistration | null,
+): UserProfile {
+  const saved = loadSavedProfile(me.email);
   return {
-    name: savedCustom.name || account.name,
-    email: account.email,
-    role: savedCustom.role || company?.companyRole || account.role,
-    facility: savedCustom.facility || facilityFromCompany,
-    companyName: savedCustom.companyName || company?.companyName || account.companyName,
-    avatarUrl: savedCustom.avatarUrl || account.avatarUrl,
-    phone: savedCustom.phone,
-    bio: savedCustom.bio,
+    name: saved.name || me.fullName,
+    email: me.email,
+    role: saved.role || company?.companyRole || (me.role === 'admin' ? 'Administrator' : 'Operator'),
+    facility:
+      saved.facility ||
+      (company?.worksInCompany && company.companyName
+        ? company.companyName
+        : 'IMARI Facility'),
+    avatarUrl: saved.avatarUrl || '',
+    phone: saved.phone,
+    bio: saved.bio,
+    companyName: saved.companyName || (company?.worksInCompany ? company.companyName : undefined),
   };
 }
 
+/** Called by App after a successful refresh + /users/me round-trip. */
+export function completeSessionRestore(me: MeDto): UserProfile {
+  const company = getCompanyRegistration();
+  const user = toUserProfile(me, company);
+  currentUser = user;
+  const now = Date.now();
+  restoredSession = {
+    token: '',
+    email: me.email,
+    issuedAt: now,
+    expiresAt: Number.POSITIVE_INFINITY,
+    rememberMe: true,
+  };
+  saveProfile(user);
+  return user;
+}
+
+export function getSessionUser(): UserProfile | null {
+  return currentUser;
+}
+
 export function getValidSession(): AuthSession | null {
-  try {
-    const raw = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as AuthSession;
-    if (!parsed?.token || !parsed?.email || typeof parsed.expiresAt !== 'number') {
-      return null;
-    }
-    if (Date.now() > parsed.expiresAt) {
-      clearSession();
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
+  return restoredSession;
 }
 
 export function clearSession(): void {
+  restoredSession = null;
+  currentUser = null;
   sessionStorage.removeItem(SESSION_KEY);
   localStorage.removeItem(SESSION_KEY);
-  localStorage.removeItem('imari_demo_auth');
 }
 
 export function getCompanyRegistration(): CompanyRegistration | null {
@@ -205,13 +126,60 @@ export function resetIntroSession(): void {
   sessionStorage.removeItem(INTRO_SESSION_KEY);
 }
 
+type AuthErrorKey = keyof TranslationSchema['auth']['errors'];
+
+function fieldErrorKey(field: string): AuthErrorKey {
+  switch (field) {
+    case 'email':
+      return 'invalidEmail';
+    case 'password':
+      return 'passwordMin';
+    case 'fullName':
+    case 'name':
+      return 'nameRequired';
+    case 'acceptTerms':
+      return 'agreeTerms';
+    default:
+      return 'genericFailed';
+  }
+}
+
+function mapApiError(err: unknown): { error: string; errorCode?: AuthErrorKey } {
+  if (err instanceof ApiError) {
+    if (err.code === 'VALIDATION_FAILED' && err.fieldErrors?.length) {
+      const first = err.fieldErrors[0];
+      return {
+        error: first.messages[0] ?? err.message,
+        errorCode: fieldErrorKey(first.field),
+      };
+    }
+    switch (err.code) {
+      case 'AUTH_INVALID_CREDENTIALS':
+      case 'UNAUTHORIZED':
+        return { errorCode: 'incorrectPassword', error: err.message };
+      case 'CONFLICT':
+        return { errorCode: 'accountExists', error: err.message };
+      case 'EMAIL_NOT_VERIFIED':
+        return { errorCode: 'emailNotVerified', error: err.message };
+      case 'AUTH_ACCOUNT_LOCKED':
+        return { errorCode: 'accountLocked', error: err.message };
+      default:
+        return { errorCode: 'genericFailed', error: err.message };
+    }
+  }
+  return {
+    errorCode: 'genericFailed',
+    error: 'Could not reach the server. Please try again.',
+  };
+}
+
 export async function registerAccount(params: {
   name: string;
   email: string;
   password: string;
 }): Promise<AuthResult> {
   const cleanName = params.name.trim();
-  const cleanEmail = params.email.trim().toLowerCase();
+  const cleanEmail = params.email.trim();
 
   if (cleanName.length < 2) {
     return {
@@ -227,50 +195,32 @@ export async function registerAccount(params: {
       error: 'Please enter a valid email address.',
     };
   }
-  if (params.password.length < 6) {
+  if (params.password.length < 8) {
     return {
       ok: false,
       errorCode: 'passwordMin',
-      error: 'Password must be at least 6 characters long.',
+      error: 'Password must be at least 8 characters long.',
     };
   }
 
-  const accounts = await loadAccounts();
-  if (accounts.some((a) => a.email.toLowerCase() === cleanEmail)) {
-    return {
-      ok: false,
-      errorCode: 'accountExists',
-      error: 'An account with this email already exists. Please switch to Login to sign in.',
-    };
+  try {
+    const res = await authApi.register({
+      email: cleanEmail,
+      password: params.password,
+      fullName: cleanName,
+      acceptTerms: true,
+    });
+    if ('accessToken' in res) {
+      const user = toUserProfile(res.user, getCompanyRegistration());
+      currentUser = user;
+      saveProfile(user);
+      return { ok: true, user };
+    }
+    // REQUIRE_EMAIL_VERIFICATION=true → 202 MessageDto, no session yet.
+    return { ok: true, pendingVerification: true, message: res.message };
+  } catch (err) {
+    return { ok: false, ...mapApiError(err) };
   }
-
-  const company = getCompanyRegistration();
-  const salt = generateToken().slice(0, 16);
-  const passwordHash = await hashPassword(params.password, salt);
-
-  const newAccount: StoredAccount = {
-    id: `acc-${Date.now()}`,
-    name: cleanName,
-    email: cleanEmail,
-    passwordHash,
-    salt,
-    role: company?.worksInCompany && company.companyRole ? company.companyRole : 'System Operator',
-    facility:
-      company?.worksInCompany && company.companyName
-        ? company.companyName
-        : 'Kigali Central Composting Hub',
-    companyName: company?.worksInCompany ? company.companyName : undefined,
-    avatarUrl: ASSETS.userAvatar,
-    createdAt: new Date().toISOString(),
-    provider: 'password',
-  };
-
-  saveAccounts([...accounts, newAccount]);
-  const session = createAndStoreSession(cleanEmail, true);
-  const user = toUserProfile(newAccount, company);
-  localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(user));
-
-  return { ok: true, user, session };
 }
 
 export async function loginWithCredentials(params: {
@@ -278,7 +228,7 @@ export async function loginWithCredentials(params: {
   password: string;
   rememberMe: boolean;
 }): Promise<AuthResult> {
-  const cleanEmail = params.email.trim().toLowerCase();
+  const cleanEmail = params.email.trim();
 
   if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
     return {
@@ -295,62 +245,45 @@ export async function loginWithCredentials(params: {
     };
   }
 
-  const accounts = await loadAccounts();
-  const account = accounts.find((a) => a.email.toLowerCase() === cleanEmail);
-  if (!account) {
-    return {
-      ok: false,
-      errorCode: 'accountNotFound',
-      error: 'No account found with this email address. Please sign up first or use the demo operator credentials.',
-    };
+  try {
+    const session = await authApi.login({
+      email: cleanEmail,
+      password: params.password,
+      rememberMe: params.rememberMe,
+    });
+    const user = toUserProfile(session.user, getCompanyRegistration());
+    currentUser = user;
+    saveProfile(user);
+    return { ok: true, user };
+  } catch (err) {
+    return { ok: false, ...mapApiError(err) };
   }
-
-  const attemptedHash = await hashPassword(params.password, account.salt);
-  if (attemptedHash !== account.passwordHash) {
-    return {
-      ok: false,
-      errorCode: 'incorrectPassword',
-      error: 'Incorrect password. Please check your password and try again.',
-    };
-  }
-
-  const company = getCompanyRegistration();
-  const session = createAndStoreSession(cleanEmail, params.rememberMe);
-  const user = toUserProfile(account, company);
-  localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(user));
-
-  return { ok: true, user, session };
 }
 
-export async function loginWithGoogleDemoAccount(): Promise<AuthResult> {
-  const accounts = await loadAccounts();
-  const company = getCompanyRegistration();
-  const demoAccount = accounts[0];
-  const session = createAndStoreSession(demoAccount.email, true);
-  const user = toUserProfile(demoAccount, company);
-  localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(user));
-  return { ok: true, user, session };
+/**
+ * Real Google sign-in: full-page navigation to the backend OAuth start.
+ * The backend redirects back to /#/login?error=… or /#/dashboard.
+ */
+export function loginWithGoogle(): AuthResult {
+  window.location.assign(googleAuthUrl(true));
+  return { ok: true };
+}
+
+export async function requestPasswordReset(email: string): Promise<boolean> {
+  try {
+    await authApi.forgotPassword(email.trim());
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function persistUpdatedUserProfile(updated: UserProfile): void {
-  localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(updated));
-  try {
-    const raw = localStorage.getItem(ACCOUNTS_KEY);
-    if (!raw) return;
-    const accounts = JSON.parse(raw) as StoredAccount[];
-    const nextAccounts = accounts.map((acc) =>
-      acc.email.toLowerCase() === updated.email.toLowerCase()
-        ? {
-            ...acc,
-            name: updated.name,
-            role: updated.role,
-            facility: updated.facility,
-            avatarUrl: updated.avatarUrl,
-          }
-        : acc
-    );
-    saveAccounts(nextAccounts);
-  } catch {
-    // Ignore storage sync failure
-  }
+  currentUser = updated;
+  saveProfile(updated);
+  void authApi
+    .updateMe(updated.name)
+    .catch(() => {
+      // profile display fields are local; name sync is best-effort
+    });
 }

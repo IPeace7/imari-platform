@@ -212,6 +212,8 @@ export const fr: TranslationSchema = {
     forgotPassword: 'Mot de passe oublié ?',
     forgotPasswordSent:
       'Des instructions de réinitialisation ont été envoyées si un compte existe.',
+    verifyEmailSent:
+      'Compte créé ! Vérifiez votre e-mail via le lien de confirmation avant de vous connecter.',
     agreePrefix: "J'accepte les",
     termsOfService: "Conditions d'utilisation",
     agreeAnd: 'et la',
@@ -232,7 +234,7 @@ export const fr: TranslationSchema = {
     errors: {
       nameRequired: 'Veuillez saisir votre nom complet (au moins 2 caractères).',
       invalidEmail: 'Veuillez saisir une adresse e-mail valide.',
-      passwordMin: 'Le mot de passe doit contenir au moins 6 caractères.',
+      passwordMin: 'Le mot de passe doit contenir au moins 8 caractères.',
       passwordRequired: 'Veuillez saisir votre mot de passe.',
       passwordsMismatch: 'Les mots de passe ne correspondent pas.',
       agreeTerms:
@@ -244,6 +246,9 @@ export const fr: TranslationSchema = {
       incorrectPassword: 'Mot de passe incorrect. Veuillez réessayer.',
       genericFailed: "Échec de l'authentification. Vérifiez vos identifiants.",
       googleFailed: "Échec de l'authentification Google.",
+      emailNotVerified:
+        "Veuillez vérifier votre e-mail avant de vous connecter. Consultez votre boîte de réception.",
+      accountLocked: 'Compte temporairement verrouillé. Veuillez réessayer plus tard.',
     },
   },
   shell: {
